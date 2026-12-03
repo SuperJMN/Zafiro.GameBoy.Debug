@@ -41,6 +41,10 @@ From the repo root:
 dotnet run --project src/Zafiro.GameBoy.Debug.Mcp/Zafiro.GameBoy.Debug.Mcp.csproj
 ```
 
+### RetroArch-compatible command endpoint
+
+`--command-port <port>` (off by default) opens a UDP endpoint on `127.0.0.1` that speaks the part of RetroArch's Network Command Interface an AI game host uses (`VERSION`, `GET_STATUS`, `READ_CORE_RAM`, `WRITE_CORE_RAM`), so a program such as `RetroSharp.AI.Mcp --port <port>` can read and write the game's memory while this server owns the emulator. Commands are served at frame boundaries, also during long runs. See [docs/command-endpoint.md](docs/command-endpoint.md).
+
 Screen captures are returned inline as PNG images over MCP by default. Pass a safe relative `.png` path to `capture_screen` when you want a file artifact written under the current working directory.
 
 ## Connect An MCP Client

@@ -9,6 +9,7 @@ using CoreBoy.memory.cart;
 using CoreBoy.serial;
 using CoreBoy.sound;
 using Zafiro.GameBoy.Debug.Core;
+using Zafiro.GameBoy.Debug.Core.RetroArch;
 using Zafiro.GameBoy.Debug.Symbols;
 
 namespace Zafiro.GameBoy.Debug.Emulator
@@ -17,7 +18,7 @@ namespace Zafiro.GameBoy.Debug.Emulator
     /// Pure-managed <see cref="IGameBoyDebugSession"/> backed by the vendored CoreBoy emulator core.
     /// No native dependencies; runs anywhere .NET runs.
     /// </summary>
-    public sealed class ManagedGameBoyDebugSession : IGameBoyDebugSession, IRgbFrameSource, IDisposable
+    public sealed class ManagedGameBoyDebugSession : IGameBoyDebugSession, IRgbFrameSource, IRetroArchCommandTarget, IDisposable
     {
         private const int ScreenWidth = FrameBufferDisplay.Width;
         private const int ScreenHeight = FrameBufferDisplay.Height;
@@ -88,6 +89,15 @@ namespace Zafiro.GameBoy.Debug.Emulator
         private ulong totalCycles;
         private ulong totalFrames;
         private ulong totalInstructions;
+        private uint romCrc32;
+        private bool frameBoundaryPending;
+
+        /// <summary>
+        /// Called on the thread running the emulator after each emulated frame (every 70224 cycles), at the next
+        /// instruction boundary, while that thread still owns the session. A host endpoint uses it to serve pending
+        /// commands during long runs. Host accesses made from it go through <see cref="IRetroArchCommandTarget"/>.
+        /// </summary>
+        public Action? FrameBoundaryReached { get; set; }
 
         public DebugResult<LoadRomResult> LoadRom(string path)
         {
@@ -135,6 +145,8 @@ namespace Zafiro.GameBoy.Debug.Emulator
             totalFrames = 0;
             totalInstructions = 0;
             romPath = path;
+            romCrc32 = Crc32.Compute(File.ReadAllBytes(path));
+            frameBoundaryPending = false;
             romTitle = cartridge.Title;
             romModel = cartridge.Gbc ? "CGB" : "DMG";
             romLoaded = true;
@@ -1714,6 +1726,12 @@ namespace Zafiro.GameBoy.Debug.Emulator
 
         private void StepOnce()
         {
+            StepOneInstruction();
+            ServeFrameBoundaryAtInstructionBoundary();
+        }
+
+        private void StepOneInstruction()
+        {
             var previousTrackReads = trackReads;
             trackReads = gameboy.Mmu.ReadObserver != null;
             try
@@ -1776,6 +1794,7 @@ namespace Zafiro.GameBoy.Debug.Emulator
             {
                 for (var cycle = 0; cycle < CyclesPerFrame; cycle++)
                 {
+                    ServeFrameBoundaryAtInstructionBoundary();
                     var cpu = gameboy.Cpu;
                     if (checkBreakpoints && cpu.State == State.OPCODE && breakpoints.HasBreakpointAt((ushort)cpu.Registers.PC))
                     {
@@ -1815,7 +1834,13 @@ namespace Zafiro.GameBoy.Debug.Emulator
         private void TickOnce()
         {
             totalCycles++;
-            totalFrames = totalCycles / CyclesPerFrame;
+            var frames = totalCycles / CyclesPerFrame;
+            if (frames != totalFrames)
+            {
+                frameBoundaryPending = true;
+            }
+
+            totalFrames = frames;
             var mode = gameboy.Tick();
             if (mode.HasValue)
             {
@@ -1826,6 +1851,83 @@ namespace Zafiro.GameBoy.Debug.Emulator
 
                 lastMode = mode;
             }
+        }
+
+        private void ServeFrameBoundaryAtInstructionBoundary()
+        {
+            if (!frameBoundaryPending || FrameBoundaryReached is not { } callback)
+            {
+                return;
+            }
+
+            var state = gameboy.Cpu.State;
+            if (state != State.OPCODE && state != State.HALTED && state != State.STOPPED)
+            {
+                return;
+            }
+
+            frameBoundaryPending = false;
+            callback();
+        }
+
+        RetroArchContent? IRetroArchCommandTarget.Content =>
+            romLoaded ? new RetroArchContent("gameboy", romTitle, romCrc32) : null;
+
+        byte[]? IRetroArchCommandTarget.ReadMemory(int address, int count)
+        {
+            if (!romLoaded || address < 0 || count <= 0 || address + count > 0x10000)
+            {
+                return null;
+            }
+
+            var previousTrackReads = trackReads;
+            trackReads = false;
+            try
+            {
+                return ReadBytes((ushort)address, count);
+            }
+            finally
+            {
+                trackReads = previousTrackReads;
+            }
+        }
+
+        void IRetroArchCommandTarget.WriteMemory(int address, IReadOnlyList<byte> bytes)
+        {
+            if (!romLoaded || bytes.Count == 0 || !IsHostWritable(address, bytes.Count))
+            {
+                return;
+            }
+
+            var previousTrackWrites = trackWrites;
+            trackWrites = false;
+            try
+            {
+                for (var i = 0; i < bytes.Count; i++)
+                {
+                    gameboy.Mmu.SetByte(address + i, bytes[i]);
+                }
+            }
+            finally
+            {
+                trackWrites = previousTrackWrites;
+            }
+        }
+
+        // RAM only: a host must never switch MBC banks (ROM area) or poke I/O registers.
+        private static readonly (int Start, int End)[] HostWritableRanges =
+        {
+            (0x8000, 0x9FFF), // VRAM
+            (0xA000, 0xBFFF), // cartridge RAM
+            (0xC000, 0xDFFF), // WRAM
+            (0xFE00, 0xFE9F), // OAM
+            (0xFF80, 0xFFFE), // HRAM
+        };
+
+        private static bool IsHostWritable(int address, int length)
+        {
+            var last = address + length - 1;
+            return HostWritableRanges.Any(range => address >= range.Start && last <= range.End);
         }
 
         private byte ReadByte(ushort address) => (byte)(gameboy.Mmu.GetByte(address) & 0xFF);

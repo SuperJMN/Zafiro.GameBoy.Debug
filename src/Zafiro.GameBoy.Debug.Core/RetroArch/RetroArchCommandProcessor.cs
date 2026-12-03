@@ -1,0 +1,128 @@
+using System.Globalization;
+using System.Text;
+
+namespace Zafiro.GameBoy.Debug.Core.RetroArch;
+
+/// <summary>
+/// Handles the subset of RetroArch's Network Command Interface that an AI game host uses
+/// (<c>VERSION</c>, <c>GET_STATUS</c>, <c>READ_CORE_RAM</c>, <c>WRITE_CORE_RAM</c>), with replies formatted as RetroArch 1.22 sends them.
+/// Unknown or malformed commands are ignored, as RetroArch does, except reads whose address parses: those answer <c>-1</c>.
+/// </summary>
+public static class RetroArchCommandProcessor
+{
+    /// <summary>The RetroArch version whose command replies the processor reproduces.</summary>
+    public const string Version = "1.22.0";
+
+    /// <summary>Largest <c>READ_CORE_RAM</c> count served, so that a reply always fits in one UDP datagram.</summary>
+    public const int MaxReadLength = 8192;
+
+    private const int AddressSpaceSize = 0x10000;
+
+    /// <summary>Handles every newline-separated command of a datagram, in order, and returns one reply per command that has one.</summary>
+    public static IReadOnlyList<string> Handle(string datagram, IRetroArchCommandTarget target)
+    {
+        ArgumentNullException.ThrowIfNull(datagram);
+        ArgumentNullException.ThrowIfNull(target);
+
+        var replies = new List<string>();
+        foreach (var line in datagram.Split('\n'))
+        {
+            var reply = HandleCommand(line, target);
+            if (reply is not null)
+            {
+                replies.Add(reply);
+            }
+        }
+
+        return replies;
+    }
+
+    private static string? HandleCommand(string line, IRetroArchCommandTarget target)
+    {
+        var tokens = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        if (tokens.Length == 0)
+        {
+            return null;
+        }
+
+        return tokens[0] switch
+        {
+            "VERSION" => Version + "\n",
+            "GET_STATUS" => Status(target.Content),
+            "READ_CORE_RAM" => Read(tokens, target),
+            "WRITE_CORE_RAM" => Write(tokens, target),
+            _ => null,
+        };
+    }
+
+    private static string Status(RetroArchContent? content) => content is null
+        ? "GET_STATUS CONTENTLESS\n"
+        : string.Create(CultureInfo.InvariantCulture, $"GET_STATUS PLAYING {content.SystemId},{content.Title},crc32={content.Crc32:x8}\n");
+
+    private static string? Read(string[] tokens, IRetroArchCommandTarget target)
+    {
+        if (tokens.Length < 2 || !TryParseHex(tokens[1], out var address))
+        {
+            return null;
+        }
+
+        var failure = string.Create(CultureInfo.InvariantCulture, $"READ_CORE_RAM {address:x} -1\n");
+        if (tokens.Length < 3
+            || !int.TryParse(tokens[2], NumberStyles.None, CultureInfo.InvariantCulture, out var count)
+            || count is <= 0 or > MaxReadLength
+            || address + count > AddressSpaceSize)
+        {
+            return failure;
+        }
+
+        var bytes = target.ReadMemory((int)address, count);
+        if (bytes is null || bytes.Length != count)
+        {
+            return failure;
+        }
+
+        var reply = new StringBuilder(24 + (count * 3));
+        reply.Append(CultureInfo.InvariantCulture, $"READ_CORE_RAM {address:x}");
+        foreach (var b in bytes)
+        {
+            reply.Append(CultureInfo.InvariantCulture, $" {b:X2}");
+        }
+
+        return reply.Append('\n').ToString();
+    }
+
+    private static string? Write(string[] tokens, IRetroArchCommandTarget target)
+    {
+        if (tokens.Length < 3 || !TryParseHex(tokens[1], out var address))
+        {
+            return null;
+        }
+
+        var bytes = new byte[tokens.Length - 2];
+        for (var i = 0; i < bytes.Length; i++)
+        {
+            if (!TryParseHex(tokens[i + 2], out var value) || value > 0xFF)
+            {
+                return null;
+            }
+
+            bytes[i] = (byte)value;
+        }
+
+        if (address + bytes.Length > AddressSpaceSize)
+        {
+            return null;
+        }
+
+        target.WriteMemory((int)address, bytes);
+        return null;
+    }
+
+    private static bool TryParseHex(string token, out long value)
+    {
+        var digits = token.StartsWith("0x", StringComparison.OrdinalIgnoreCase) ? token[2..] : token;
+        return long.TryParse(digits, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out value)
+            && value >= 0
+            && digits.Length <= 8;
+    }
+}

@@ -2,6 +2,8 @@
 
 All addresses are hexadecimal strings. Inputs are bounded; trace-like tools require explicit limits. Execution and state results include a `timeline` object with cumulative `frames`, `cycles`, and `instructions` since the last ROM load or reset.
 
+A second program can also read and write the game's memory through the optional RetroArch-compatible command endpoint (`--command-port`); see [command-endpoint.md](command-endpoint.md).
+
 ## load_rom
 
 Input:

@@ -1,5 +1,7 @@
 using Zafiro.GameBoy.Debug.Core;
 using Zafiro.GameBoy.Debug.Emulator;
+using Zafiro.GameBoy.Debug.Mcp;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -15,12 +17,30 @@ builder.Logging.AddConsole(options =>
     options.LogToStandardErrorThreshold = LogLevel.Trace;
 });
 
+var commandPort = CommandPortOption.Parse(builder.Configuration[CommandPortOption.Name]);
+if (!commandPort.IsSuccess)
+{
+    Console.Error.WriteLine(commandPort.Error!.Message);
+    return 2;
+}
+
 builder.Services.AddSingleton<ManagedGameBoyDebugSession>();
-builder.Services.AddSingleton<IGameBoyDebugSession>(provider =>
+builder.Services.AddSingleton(provider =>
     new SynchronizedGameBoyDebugSession(provider.GetRequiredService<ManagedGameBoyDebugSession>()));
+builder.Services.AddSingleton<IGameBoyDebugSession>(provider => provider.GetRequiredService<SynchronizedGameBoyDebugSession>());
+if (commandPort.Value is { } port)
+{
+    builder.Services.AddHostedService(provider => new CommandEndpointService(
+        port,
+        provider.GetRequiredService<ManagedGameBoyDebugSession>(),
+        provider.GetRequiredService<SynchronizedGameBoyDebugSession>(),
+        provider.GetRequiredService<ILogger<CommandEndpointService>>()));
+}
+
 builder.Services
     .AddMcpServer()
     .WithStdioServerTransport()
     .WithToolsFromAssembly();
 
 await builder.Build().RunAsync();
+return 0;
