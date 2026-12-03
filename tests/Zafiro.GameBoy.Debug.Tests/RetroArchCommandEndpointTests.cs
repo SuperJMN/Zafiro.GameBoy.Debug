@@ -50,6 +50,14 @@ public sealed class RetroArchCommandEndpointTests : IDisposable
     }
 
     [Fact]
+    public void An_empty_datagram_does_not_block_later_commands()
+    {
+        client.Send([], 0, endpoint.LocalEndPoint);
+
+        Assert.Equal("1.22.0", Ask("VERSION"));
+    }
+
+    [Fact]
     public void Reads_use_cpu_bus_addresses()
     {
         Load();

@@ -16,7 +16,7 @@ It binds UDP on `127.0.0.1` only; nothing outside the machine can reach it. The 
 
 ## Commands
 
-One command per datagram (several newline-separated commands in one datagram are also accepted, each answered in its own datagram), one reply per datagram, formatted as RetroArch 1.22 does. Every reply ends with `\n`. Unknown or malformed commands get no reply, as in RetroArch.
+One command per datagram (several newline-separated commands in one datagram are also accepted, each answered in its own datagram), one reply per datagram, formatted as RetroArch 1.22 does. Every reply ends with `\n`. Unknown or malformed commands get no reply, as in RetroArch, except a `READ_CORE_RAM` whose address parses: it answers `-1` (for example `READ_CORE_RAM C000 abc` → `READ_CORE_RAM c000 -1`).
 
 | Command | Reply |
 |---------|-------|

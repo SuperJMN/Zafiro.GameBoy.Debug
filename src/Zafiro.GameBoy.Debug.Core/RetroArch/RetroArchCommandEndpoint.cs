@@ -88,12 +88,13 @@ public sealed class RetroArchCommandEndpoint : IDisposable
 
         try
         {
-            while (socket.Available > 0)
+            // Poll, not Available: an empty datagram reports Available == 0 yet must still be received to leave the queue.
+            while (socket.Poll(TimeSpan.Zero, SelectMode.SelectRead))
             {
                 EndPoint sender = new IPEndPoint(IPAddress.Any, 0);
                 var received = socket.ReceiveFrom(buffer, ref sender);
                 var datagram = Encoding.ASCII.GetString(buffer, 0, received);
-                foreach (var reply in RetroArchCommandProcessor.Handle(datagram, target))
+                foreach (var reply in HandleSafely(datagram))
                 {
                     socket.SendTo(Encoding.ASCII.GetBytes(reply), sender);
                 }
@@ -105,6 +106,19 @@ public sealed class RetroArchCommandEndpoint : IDisposable
         }
         catch (ObjectDisposedException)
         {
+        }
+    }
+
+    private IReadOnlyList<string> HandleSafely(string datagram)
+    {
+        try
+        {
+            return RetroArchCommandProcessor.Handle(datagram, target);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            // A target failure must neither kill the listener thread nor abort the tool run serving this frame boundary.
+            return [];
         }
     }
 
