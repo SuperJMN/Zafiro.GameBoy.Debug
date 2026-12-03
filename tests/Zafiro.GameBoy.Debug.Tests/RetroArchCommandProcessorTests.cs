@@ -17,7 +17,7 @@ public sealed class RetroArchCommandProcessorTests
     {
         var replies = RetroArchCommandProcessor.Handle("GET_STATUS\n", new FakeTarget());
 
-        Assert.Equal(["GET_STATUS CONTENTLESS\n"], replies);
+        Assert.Equal(["GET_STATUS CONTENTLESS"], replies);
     }
 
     [Fact]
@@ -27,7 +27,7 @@ public sealed class RetroArchCommandProcessorTests
 
         var replies = RetroArchCommandProcessor.Handle("GET_STATUS", target);
 
-        Assert.Equal(["GET_STATUS PLAYING gameboy,EMBERWICK,crc32=0012abcd\n"], replies);
+        Assert.Equal(["GET_STATUS PLAYING gameboy,EMBERWICK,crc32=12abcd\n"], replies);
     }
 
     [Fact]
@@ -56,13 +56,23 @@ public sealed class RetroArchCommandProcessorTests
     [InlineData("READ_CORE_RAM 10000 1", "READ_CORE_RAM 10000 -1\n")]
     [InlineData("READ_CORE_RAM C000 0", "READ_CORE_RAM c000 -1\n")]
     [InlineData("READ_CORE_RAM C000 -4", "READ_CORE_RAM c000 -1\n")]
-    [InlineData("READ_CORE_RAM C000 zz", "READ_CORE_RAM c000 -1\n")]
     [InlineData("READ_CORE_RAM C000 8193", "READ_CORE_RAM c000 -1\n")]
     public void Unreadable_ranges_answer_minus_one(string command, string expected)
     {
         var replies = RetroArchCommandProcessor.Handle(command, new FakeTarget());
 
         Assert.Equal([expected], replies);
+    }
+
+    [Theory]
+    [InlineData("READ_CORE_RAM C000")]
+    [InlineData("READ_CORE_RAM C000 zz")]
+    [InlineData("READ_CORE_RAM zz 1")]
+    public void Reads_without_an_address_and_a_count_get_no_reply(string command)
+    {
+        var replies = RetroArchCommandProcessor.Handle(command, new FakeTarget());
+
+        Assert.Empty(replies);
     }
 
     [Fact]

@@ -6,7 +6,7 @@ namespace Zafiro.GameBoy.Debug.Core.RetroArch;
 /// <summary>
 /// Handles the subset of RetroArch's Network Command Interface that an AI game host uses
 /// (<c>VERSION</c>, <c>GET_STATUS</c>, <c>READ_CORE_RAM</c>, <c>WRITE_CORE_RAM</c>), with replies formatted as RetroArch 1.22 sends them.
-/// Unknown or malformed commands are ignored, as RetroArch does, except reads whose address parses: those answer <c>-1</c>.
+/// Unknown or malformed commands are ignored, as RetroArch does; a read with an address and a count it cannot serve answers <c>-1</c>.
 /// </summary>
 public static class RetroArchCommandProcessor
 {
@@ -37,8 +37,12 @@ public static class RetroArchCommandProcessor
         return replies;
     }
 
-    private static string? HandleCommand(string line, IRetroArchCommandTarget target)
+    /// <summary>Handles a single command line; returns its reply, or <c>null</c> when it has none.</summary>
+    public static string? HandleCommand(string line, IRetroArchCommandTarget target)
     {
+        ArgumentNullException.ThrowIfNull(line);
+        ArgumentNullException.ThrowIfNull(target);
+
         var tokens = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         if (tokens.Length == 0)
         {
@@ -56,8 +60,8 @@ public static class RetroArchCommandProcessor
     }
 
     private static string Status(RetroArchContent? content) => content is null
-        ? "GET_STATUS CONTENTLESS\n"
-        : string.Create(CultureInfo.InvariantCulture, $"GET_STATUS PLAYING {content.SystemId},{content.Title},crc32={content.Crc32:x8}\n");
+        ? "GET_STATUS CONTENTLESS" // RetroArch sends this one without a trailing newline.
+        : string.Create(CultureInfo.InvariantCulture, $"GET_STATUS PLAYING {content.SystemId},{content.Title},crc32={content.Crc32:x}\n");
 
     private static string? Read(string[] tokens, IRetroArchCommandTarget target)
     {
@@ -66,10 +70,15 @@ public static class RetroArchCommandProcessor
             return null;
         }
 
-        var failure = string.Create(CultureInfo.InvariantCulture, $"READ_CORE_RAM {address:x} -1\n");
+        // Like RetroArch's sscanf("%x %u"): without an address and a count there is no reply.
         if (tokens.Length < 3
-            || !int.TryParse(tokens[2], NumberStyles.None, CultureInfo.InvariantCulture, out var count)
-            || count is <= 0 or > MaxReadLength
+            || !int.TryParse(tokens[2], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var count))
+        {
+            return null;
+        }
+
+        var failure = string.Create(CultureInfo.InvariantCulture, $"READ_CORE_RAM {address:x} -1\n");
+        if (count is <= 0 or > MaxReadLength
             || address + count > AddressSpaceSize)
         {
             return failure;

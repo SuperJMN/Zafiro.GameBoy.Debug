@@ -109,17 +109,26 @@ public sealed class RetroArchCommandEndpoint : IDisposable
         }
     }
 
-    private IReadOnlyList<string> HandleSafely(string datagram)
+    private IEnumerable<string> HandleSafely(string datagram)
     {
-        try
+        var replies = new List<string>();
+        foreach (var line in datagram.Split('\n'))
         {
-            return RetroArchCommandProcessor.Handle(datagram, target);
+            try
+            {
+                if (RetroArchCommandProcessor.HandleCommand(line, target) is { } reply)
+                {
+                    replies.Add(reply);
+                }
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                // A target failure must neither kill the listener thread nor abort the tool run serving this
+                // frame boundary; only the failing command is lost.
+            }
         }
-        catch (Exception exception) when (exception is not OutOfMemoryException)
-        {
-            // A target failure must neither kill the listener thread nor abort the tool run serving this frame boundary.
-            return [];
-        }
+
+        return replies;
     }
 
     public void Dispose()

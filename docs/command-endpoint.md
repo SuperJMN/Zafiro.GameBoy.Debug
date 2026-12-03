@@ -16,12 +16,12 @@ It binds UDP on `127.0.0.1` only; nothing outside the machine can reach it. The 
 
 ## Commands
 
-One command per datagram (several newline-separated commands in one datagram are also accepted, each answered in its own datagram), one reply per datagram, formatted as RetroArch 1.22 does. Every reply ends with `\n`. Unknown or malformed commands get no reply, as in RetroArch, except a `READ_CORE_RAM` whose address parses: it answers `-1` (for example `READ_CORE_RAM C000 abc` → `READ_CORE_RAM c000 -1`).
+One command per datagram (several newline-separated commands in one datagram are also accepted, each answered in its own datagram), one reply per datagram, formatted as RetroArch 1.22 does: every reply ends with `\n` except `GET_STATUS CONTENTLESS`. Unknown or malformed commands get no reply, as in RetroArch; a `READ_CORE_RAM` with an address and a count that cannot be served answers `-1`.
 
 | Command | Reply |
 |---------|-------|
 | `VERSION` | `1.22.0` — the RetroArch version whose replies the endpoint reproduces. |
-| `GET_STATUS` | `GET_STATUS PLAYING gameboy,<rom title>,crc32=<crc32 of the ROM file, 8 lowercase hex digits>` while a ROM is loaded; `GET_STATUS CONTENTLESS` otherwise. |
+| `GET_STATUS` | `GET_STATUS PLAYING gameboy,<rom header title>,crc32=<crc32 of the ROM file, lowercase hex without leading zeros>` while a ROM is loaded; `GET_STATUS CONTENTLESS` otherwise. Unlike RetroArch, the status is always `PLAYING` (never `PAUSED`), the system id is `gameboy` (RetroArch's Gambatte says `game_boy`) and the title is the cartridge header title (RetroArch uses the content file name); the AI host does not parse this reply. |
 | `READ_CORE_RAM <hex address> <count>` | `READ_CORE_RAM <address, lowercase hex> <byte> <byte> ...` (bytes as two uppercase hex digits), or `READ_CORE_RAM <address> -1` when the range is not readable. |
 | `WRITE_CORE_RAM <hex address> <hex byte> ...` | No reply. |
 
@@ -32,7 +32,7 @@ Addresses may carry a `0x` prefix.
 Addresses are **CPU bus addresses**: `C000` is the first byte of WRAM, as RetroArch's FCEUmm core answers on the NES (not 0-based offsets into a memory region, as Gambatte uses). Banked areas (CGB WRAM `D000-DFFF`, cartridge RAM) show the bank the game has currently mapped.
 
 - **Reads** cover the whole bus: `address + count` must not exceed `0x10000` and `count` must be between 1 and 8192 (so a reply fits in one datagram). Otherwise, or when no ROM is loaded, the reply is `-1`.
-- **Writes** are applied only when the whole range lies in RAM: VRAM `8000-9FFF`, cartridge RAM `A000-BFFF`, WRAM `C000-DFFF`, OAM `FE00-FE9F`, HRAM `FF80-FFFE`. Other writes (ROM area, which would switch MBC banks; echo RAM; I/O registers; `IE`) are dropped silently.
+- **Writes** are accepted only when the whole range lies in VRAM `8000-9FFF`, cartridge RAM `A000-BFFF`, WRAM `C000-DFFF`, OAM `FE00-FE9F` or HRAM `FF80-FFFE`. Other writes (ROM area, which would switch MBC banks; echo RAM; I/O registers; `IE`) are dropped silently. Accepted writes go through the bus like a CPU store, so `A000-BFFF` behaves as the cartridge decides: dropped when its RAM is disabled or absent, and on an MBC3 with an RTC register selected they set that clock register.
 
 ## When commands run
 
@@ -63,4 +63,4 @@ Endpoint reads and writes are host accesses, like the `write_memory` tool:
    The default `--addressing auto` detects bus addressing by probing the mailbox header; `--addressing bus` skips the probe.
 3. Drive the player with this server's tools. The game sees the host connected as soon as frames run with the host attached, and companion commands and dialogue replies written by the host reach the game at the next frame boundary.
 
-The game decides the host is gone when its heartbeat does not change for a number of frames (180 in RetroSharp's games). The host writes a heartbeat every 500 ms of wall-clock time, while this server runs frames as fast as it can, so what matters is how many frames the emulator runs per 500 ms. A Release build of the managed core runs Emberwick at roughly 300 frames per second on a desktop machine (about 150 frames per heartbeat), inside the limit even during a 600-frame tool call; a much faster machine could exceed it, and the game would then report the host as disconnected until the next heartbeat lands.
+The game decides the host is gone when its heartbeat does not change for a number of frames (180 in RetroSharp's games). The host writes a heartbeat every 500 ms of wall-clock time, while this server runs frames as fast as it can, so what matters is how many frames the emulator runs per 500 ms. Release builds of the managed core measured between about 90 and 325 frames per second running Emberwick on two machines, that is between about 45 and 160 frames per heartbeat, inside the limit even during a 600-frame tool call. A machine fast enough to run more than about 360 frames per second would exceed it, and the game would then report the host as disconnected until the next heartbeat lands.

@@ -46,7 +46,7 @@ public sealed class RetroArchCommandEndpointTests : IDisposable
         var crc = Crc32.Compute(File.ReadAllBytes(romPath));
 
         Assert.Equal("1.22.0", Ask("VERSION"));
-        Assert.Equal($"GET_STATUS PLAYING gameboy,HOSTTEST,crc32={crc:x8}", Ask("GET_STATUS"));
+        Assert.Equal($"GET_STATUS PLAYING gameboy,HOSTTEST,crc32={crc:x}", Ask("GET_STATUS"));
     }
 
     [Fact]
