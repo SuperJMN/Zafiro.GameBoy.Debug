@@ -9,6 +9,13 @@ public sealed class SynchronizedGameBoyDebugSession(IGameBoyDebugSession inner) 
 {
     private readonly object gate = new();
 
+    /// <summary>Runs an action while holding the lock every session operation takes, so it never overlaps a tool call.</summary>
+    public void RunExclusive(Action action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        lock (gate) { action(); }
+    }
+
     public DebugResult<LoadRomResult> LoadRom(string path)
     {
         lock (gate) { return inner.LoadRom(path); }
