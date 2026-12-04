@@ -98,7 +98,7 @@ public static class GameBoyDebugTools
     }
 
     [McpServerTool(Name = "start_realtime", ReadOnly = false, Destructive = false)]
-    [Description("Runs the emulator in the background at the Game Boy's real speed (about 60 frames per second), so the game keeps living between tool calls, for example while an AI host attached through --command-port talks to it. Every other tool still sees a stable machine: it waits for the frame in progress, runs alone, and the background run resumes after it. The run stops by itself on a breakpoint or watchpoint hit. Returns the run's state.")]
+    [Description("Runs the emulator in the background at the Game Boy's real speed (about 60 frames per second), so the game keeps living between tool calls, for example while an AI host attached through --command-port talks to it. Every other tool still sees a stable machine: it waits for the frame in progress, runs alone, and the background run resumes after it. The run stops by itself on a breakpoint or watchpoint hit. Starting works like a debugger's continue: it first runs the instruction at the current PC with breakpoints and watchpoints ignored, so after a stop it goes on until the next hit; the run also continues this way after any tool call that ran the machine, even past a breakpoint that call stopped on. Returns the run's state.")]
     public static object StartRealtime(RealtimeRunner realtime) => realtime.Start();
 
     [McpServerTool(Name = "stop_realtime", ReadOnly = false, Destructive = false)]
@@ -106,7 +106,7 @@ public static class GameBoyDebugTools
     public static object StopRealtime(RealtimeRunner realtime) => realtime.Stop();
 
     [McpServerTool(Name = "get_realtime_state", ReadOnly = true, Destructive = false)]
-    [Description("Reports whether the real-time background run is on, how many frames it has run and over how many seconds, and why it stopped.")]
+    [Description("Reports whether the real-time background run is on, how many frames it has run and over how many seconds since it started emulating (time waiting for a ROM is not counted), and why it stopped.")]
     public static object GetRealtimeState(RealtimeRunner realtime) => realtime.State;
 
     [McpServerTool(Name = "set_joypad", ReadOnly = false, Destructive = false)]

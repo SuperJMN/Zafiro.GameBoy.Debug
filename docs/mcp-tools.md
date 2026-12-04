@@ -437,7 +437,7 @@ Output:
 
 ## start_realtime
 
-Runs the emulator in the background at the Game Boy's real speed (about 59.73 frames per second) between tool calls. Every other tool waits for the frame in progress, runs alone, and the run resumes after it. The run stops by itself on a breakpoint or watchpoint hit. Calling it while running leaves the run as it is. The server option `--realtime` starts it at startup.
+Runs the emulator in the background at the Game Boy's real speed (about 59.73 frames per second) between tool calls. Every other tool waits for the frame in progress, runs alone, and the run resumes after it. The run stops by itself on a breakpoint or watchpoint hit. Starting works like a debugger's continue: the instruction at the current PC runs first with breakpoints and watchpoints ignored, so after a stop the run goes on until the next hit. The run resumes the same way after any tool call that moved the machine, also past a breakpoint that tool stopped on. Calling it while running leaves the run as it is. The server option `--realtime` starts it at startup.
 
 Input:
 
@@ -469,7 +469,7 @@ Output:
 
 ## get_realtime_state
 
-Reports the background run. `framesRun` and `elapsedSeconds` count from its last start; `stopReason` (`stop_requested`, `breakpoint`, `watchpoint` or `error`, with a `message` for errors) appears once it has stopped.
+Reports the background run. `framesRun` and `elapsedSeconds` count from its last start, or from the first frame after `load_rom` if it was waiting for a ROM, so `framesRun / elapsedSeconds` is the frame rate it reached; `stopReason` (`stop_requested`, `breakpoint`, `watchpoint` or `error`, with a `message` for errors) appears once it has stopped.
 
 Input:
 
