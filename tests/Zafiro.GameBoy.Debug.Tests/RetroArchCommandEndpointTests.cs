@@ -21,7 +21,7 @@ public sealed class RetroArchCommandEndpointTests : IDisposable
     {
         romPath = Path.Combine(Path.GetTempPath(), "zafiro-gameboy-debug-tests", $"endpoint-{Guid.NewGuid():N}.gb");
         Directory.CreateDirectory(Path.GetDirectoryName(romPath)!);
-        File.WriteAllBytes(romPath, CreateCopyRom());
+        File.WriteAllBytes(romPath, TestRoms.CopyLoop());
         session = new SynchronizedGameBoyDebugSession(managed);
         endpoint = GameBoyCommandEndpoint.Start(0, managed, session);
     }
@@ -196,20 +196,5 @@ public sealed class RetroArchCommandEndpointTests : IDisposable
         var receive = client.ReceiveAsync();
         Assert.True(receive.Wait(ReplyTimeout), $"No reply to '{command}'.");
         return Encoding.ASCII.GetString(receive.Result.Buffer).TrimEnd('\n');
-    }
-
-    // Copies [0xC100] to [0xC101] forever.
-    private static byte[] CreateCopyRom()
-    {
-        var rom = new byte[0x8000];
-        byte[] program =
-        [
-            0xFA, 0x00, 0xC1, // LD A, [0xC100]
-            0xEA, 0x01, 0xC1, // LD [0xC101], A
-            0x18, 0xF8,       // JR -8
-        ];
-        program.CopyTo(rom, 0x100);
-        "HOSTTEST"u8.ToArray().CopyTo(rom, 0x134);
-        return rom;
     }
 }

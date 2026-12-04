@@ -2,7 +2,7 @@
 
 All addresses are hexadecimal strings. Inputs are bounded; trace-like tools require explicit limits. Execution and state results include a `timeline` object with cumulative `frames`, `cycles`, and `instructions` since the last ROM load or reset.
 
-A second program can also read and write the game's memory through the optional RetroArch-compatible command endpoint (`--command-port`); see [command-endpoint.md](command-endpoint.md).
+A second program can also read and write the game's memory through the optional RetroArch-compatible command endpoint (`--command-port`); see [command-endpoint.md](command-endpoint.md). For that program, the emulator can also run at real speed between tool calls (`--realtime`, `start_realtime`); see [real-time mode](command-endpoint.md#real-time-mode).
 
 ## load_rom
 
@@ -433,6 +433,54 @@ Output:
     { "id": "wp-2", "address": "0x9800", "mode": "write", "enabled": true, "length": 32 }
   ]
 }
+```
+
+## start_realtime
+
+Runs the emulator in the background at the Game Boy's real speed (about 59.73 frames per second) between tool calls. Every other tool waits for the frame in progress, runs alone, and the run resumes after it. The run stops by itself on a breakpoint or watchpoint hit. Calling it while running leaves the run as it is. The server option `--realtime` starts it at startup.
+
+Input:
+
+```json
+{}
+```
+
+Output:
+
+```json
+{ "running": true, "targetFps": 59.72750056960583, "framesRun": 0, "elapsedSeconds": 0.0003 }
+```
+
+## stop_realtime
+
+Stops the background run after the frame in progress.
+
+Input:
+
+```json
+{}
+```
+
+Output:
+
+```json
+{ "running": false, "targetFps": 59.72750056960583, "framesRun": 51, "elapsedSeconds": 0.848, "stopReason": "stop_requested" }
+```
+
+## get_realtime_state
+
+Reports the background run. `framesRun` and `elapsedSeconds` count from its last start; `stopReason` (`stop_requested`, `breakpoint`, `watchpoint` or `error`, with a `message` for errors) appears once it has stopped.
+
+Input:
+
+```json
+{}
+```
+
+Output after a breakpoint hit:
+
+```json
+{ "running": false, "targetFps": 59.72750056960583, "framesRun": 312, "elapsedSeconds": 5.22, "stopReason": "breakpoint" }
 ```
 
 ## get_state

@@ -6,9 +6,10 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
+var realtime = RealtimeOption.Parse(args);
 var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
 {
-    Args = args,
+    Args = realtime.RemainingArgs,
     ContentRootPath = AppContext.BaseDirectory,
 });
 
@@ -28,6 +29,7 @@ builder.Services.AddSingleton<ManagedGameBoyDebugSession>();
 builder.Services.AddSingleton(provider =>
     new SynchronizedGameBoyDebugSession(provider.GetRequiredService<ManagedGameBoyDebugSession>()));
 builder.Services.AddSingleton<IGameBoyDebugSession>(provider => provider.GetRequiredService<SynchronizedGameBoyDebugSession>());
+builder.Services.AddSingleton(provider => new RealtimeRunner(provider.GetRequiredService<SynchronizedGameBoyDebugSession>()));
 if (commandPort.Value is { } port)
 {
     builder.Services.AddHostedService(provider => new CommandEndpointService(
@@ -35,6 +37,11 @@ if (commandPort.Value is { } port)
         provider.GetRequiredService<ManagedGameBoyDebugSession>(),
         provider.GetRequiredService<SynchronizedGameBoyDebugSession>(),
         provider.GetRequiredService<ILogger<CommandEndpointService>>()));
+}
+
+if (realtime.Enabled)
+{
+    builder.Services.AddHostedService<RealtimeService>();
 }
 
 builder.Services
