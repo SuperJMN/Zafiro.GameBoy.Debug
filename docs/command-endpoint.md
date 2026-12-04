@@ -1,6 +1,6 @@
 # RetroArch-compatible command endpoint
 
-The server can expose the loaded game's memory to a second program — typically an AI game host such as RetroSharp's `RetroSharp.AI.Mcp` — through a small subset of [RetroArch's Network Command Interface](https://docs.libretro.com/development/retroarch/network-control-interface/). One agent drives the game through this server's MCP tools while the host reads and writes a mailbox in RAM, and time advances only when a tool runs frames.
+The server can expose the loaded game's memory to a second program — typically an AI game host such as RetroSharp's `RetroSharp.AI.Mcp` — through a small subset of [RetroArch's Network Command Interface](https://docs.libretro.com/development/retroarch/network-control-interface/). One agent drives the game through this server's MCP tools while the host reads and writes a mailbox in RAM. By default time advances only when a tool runs frames; with [real-time mode](#real-time-mode) the game also runs at its real speed between tool calls.
 
 ## Turning it on
 
@@ -41,6 +41,8 @@ Reads and writes never land in the middle of an instruction and never overlap a 
 - While no tool is running, the game is paused and commands are answered at once against the memory the last frame left.
 - While a tool runs frames or instructions (`run_frame`, `press_buttons`, `run_input_timeline`, `observe_screen`, `observe_execution`, `trace_video_writes`, `run_until_condition`, `continue_until_break`, `step_*`, `trace_until_write*`), pending commands are served at every frame boundary (each 70224 cycles), at the next instruction boundary, from inside the run. A host's heartbeat therefore keeps reaching the game during a 600-frame run.
 
+- While [real-time mode](#real-time-mode) is on, the game runs one frame at a time in the background and commands are served between those frames and at their boundaries, as during a tool run.
+
 A host write is visible to the CPU from the next instruction it executes after the frame boundary.
 
 ## Host accesses vs. debugging
@@ -50,6 +52,21 @@ Endpoint reads and writes are host accesses, like the `write_memory` tool:
 - they do not trigger read or write watchpoints, and breakpoints cannot fire on them (the host executes no instructions);
 - they are not recorded by `find_last_writer`, `find_last_writers`, `trace_until_write` or `trace_until_write_range`;
 - they are not captured by `trace_video_writes`.
+
+## Real-time mode
+
+Without it, emulated time is frozen between tool calls: a companion command the host writes waits until the agent next runs frames, so a host tool that waits for the game to answer (RetroSharp's `companion_stay` gives up after 2 s) times out while the agent thinks, and the game's timing has nothing to do with wall-clock time.
+
+Real-time mode runs the emulator in the background at the Game Boy's own rate, 4194304 / 70224 ≈ 59.73 frames per second, from frame to frame through the same lock the tools take:
+
+- Turn it on at startup with `--realtime` (it waits for `load_rom` and then runs), or at any time with the `start_realtime` tool; `stop_realtime` turns it off and `get_realtime_state` reports it.
+- A tool call waits at most for the frame in progress (a few milliseconds), then runs alone: it sees a machine that does not change under it, and a tool that runs frames runs them as fast as ever. The background run resumes when the tool returns. Wall-clock time spent inside tool calls is not made up afterwards.
+- Between tool calls the machine keeps running, so two inspecting calls in a row can see different states. Stop real-time mode for step-by-step debugging.
+- The run stops by itself when a frame ends early on a breakpoint or a watchpoint, leaving the CPU there; `get_realtime_state` then reports `stopReason: "breakpoint"` or `"watchpoint"`. Step past the breakpoint before starting it again, or it stops at once.
+
+```bash
+zafiro-gameboy-debug-mcp --command-port 55355 --realtime
+```
 
 ## Pairing with RetroSharp's AI host
 
@@ -61,6 +78,7 @@ Endpoint reads and writes are host accesses, like the `write_memory` tool:
    ```
 
    The default `--addressing auto` detects bus addressing by probing the mailbox header; `--addressing bus` skips the probe.
-3. Drive the player with this server's tools. The game sees the host connected as soon as frames run with the host attached, and companion commands and dialogue replies written by the host reach the game at the next frame boundary.
+3. For a live companion, add `--realtime` in step 1 (or call `start_realtime`) so the game and the host's tools keep running while the agent thinks.
+4. Drive the player with this server's tools. The game sees the host connected as soon as frames run with the host attached, and companion commands and dialogue replies written by the host reach the game at the next frame boundary.
 
-The game decides the host is gone when its heartbeat does not change for a number of frames (180 in RetroSharp's games). The host writes a heartbeat every 500 ms of wall-clock time, while this server runs frames as fast as it can, so what matters is how many frames the emulator runs per 500 ms. Release builds of the managed core measured between about 90 and 325 frames per second running Emberwick on two machines, that is between about 45 and 160 frames per heartbeat, inside the limit even during a 600-frame tool call. A machine fast enough to run more than about 360 frames per second would exceed it, and the game would then report the host as disconnected until the next heartbeat lands.
+The game decides the host is gone when its heartbeat does not change for a number of frames (180 in RetroSharp's games). The host writes a heartbeat every 500 ms of wall-clock time. In real-time mode that is about 30 frames per heartbeat between tool calls. Inside tool calls this server runs frames as fast as it can, so what matters is how many frames the emulator runs per 500 ms. Release builds of the managed core measured between about 90 and 325 frames per second running Emberwick on two machines, that is between about 45 and 160 frames per heartbeat, inside the limit even during a 600-frame tool call. A machine fast enough to run more than about 360 frames per second would exceed it, and the game would then report the host as disconnected until the next heartbeat lands.

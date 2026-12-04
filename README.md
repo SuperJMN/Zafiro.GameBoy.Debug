@@ -45,6 +45,10 @@ dotnet run --project src/Zafiro.GameBoy.Debug.Mcp/Zafiro.GameBoy.Debug.Mcp.cspro
 
 `--command-port <port>` (off by default) opens a UDP endpoint on `127.0.0.1` that speaks the part of RetroArch's Network Command Interface an AI game host uses (`VERSION`, `GET_STATUS`, `READ_CORE_RAM`, `WRITE_CORE_RAM`), so a program such as `RetroSharp.AI.Mcp --port <port>` can read and write the game's memory while this server owns the emulator. Commands are served at frame boundaries, also during long runs. See [docs/command-endpoint.md](docs/command-endpoint.md).
 
+### Real-time mode
+
+`--realtime` (or the `start_realtime` tool) runs the emulator in the background at the Game Boy's real speed between tool calls, so an attached AI host and the debugger share realistic timing. Each tool call still runs alone on a machine that does not change under it. See [real-time mode](docs/command-endpoint.md#real-time-mode).
+
 Screen captures are returned inline as PNG images over MCP by default. Pass a safe relative `.png` path to `capture_screen` when you want a file artifact written under the current working directory.
 
 ## Connect An MCP Client
@@ -89,14 +93,14 @@ For development against a local checkout you can still run it from source:
 
 ### Codex Tool Discovery Troubleshooting
 
-The current source exposes 42 MCP tools through the server's real `tools/list` output, including advanced debugging tools such as `observe_execution`, `trace_video_writes`, `observe_screen`, `dump_tilemaps`, `run_input_timeline`, and `trace_until_write`.
+The current source exposes 45 MCP tools through the server's real `tools/list` output, including advanced debugging tools such as `observe_execution`, `trace_video_writes`, `observe_screen`, `dump_tilemaps`, `run_input_timeline`, and `trace_until_write`.
 
 Some MCP clients, including Codex, may initially show only the subset of tools that has been surfaced to the current model session. Do not treat that initial visible subset as the complete server capability list. If tools such as `capture_screen` or `run_input_timeline` appear to be missing:
 
 1. Verify that the active client entry runs the current package, for example `dnx Zafiro.GameBoy.Debug.Mcp --yes` or `zafiro-gameboy-debug-mcp`.
 2. In Codex, inspect the configured MCP server with `/mcp verbose` and confirm that it points at the expected command.
 3. Ask Codex to search for the exact advanced tool names, for example `gameboy_debug load_rom run_input_timeline capture_screen dump_oam read_screen_region`.
-4. When in doubt, use an MCP inspector or direct MCP client probe against the same command and check the actual `tools/list` response. A local build of the current source should report 42 tools.
+4. When in doubt, use an MCP inspector or direct MCP client probe against the same command and check the actual `tools/list` response. A local build of the current source should report 45 tools.
 
 If the direct `tools/list` response includes a tool but Codex has not surfaced it yet, the package/server is not stale. It is a deferred tool-discovery issue in the client session.
 
@@ -113,6 +117,9 @@ Implemented tools:
 - `step_out`
 - `run_until_condition`
 - `run_frame`
+- `start_realtime`
+- `stop_realtime`
+- `get_realtime_state`
 - `run_input_timeline`
 - `set_joypad`
 - `press_buttons`

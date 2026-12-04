@@ -97,6 +97,18 @@ public static class GameBoyDebugTools
         return ToToolResult(session.RunFrame(count));
     }
 
+    [McpServerTool(Name = "start_realtime", ReadOnly = false, Destructive = false)]
+    [Description("Runs the emulator in the background at the Game Boy's real speed (about 60 frames per second), so the game keeps living between tool calls, for example while an AI host attached through --command-port talks to it. Every other tool still sees a stable machine: it waits for the frame in progress, runs alone, and the background run resumes after it. The run stops by itself on a breakpoint or watchpoint hit. Returns the run's state.")]
+    public static object StartRealtime(RealtimeRunner realtime) => realtime.Start();
+
+    [McpServerTool(Name = "stop_realtime", ReadOnly = false, Destructive = false)]
+    [Description("Stops the real-time background run after the frame in progress, so time passes only inside tool calls again. Returns the run's final state.")]
+    public static object StopRealtime(RealtimeRunner realtime) => realtime.Stop();
+
+    [McpServerTool(Name = "get_realtime_state", ReadOnly = true, Destructive = false)]
+    [Description("Reports whether the real-time background run is on, how many frames it has run and over how many seconds, and why it stopped.")]
+    public static object GetRealtimeState(RealtimeRunner realtime) => realtime.State;
+
     [McpServerTool(Name = "set_joypad", ReadOnly = false, Destructive = false)]
     [Description("Sets the currently held joypad buttons. Pass an empty array to release every button.")]
     public static object SetJoypad(IGameBoyDebugSession session, string[] buttons)
