@@ -23,7 +23,6 @@ public sealed class RealtimeRunnerTests : IDisposable
     {
         romPath = Path.Combine(Path.GetTempPath(), "zafiro-gameboy-debug-tests", $"realtime-{Guid.NewGuid():N}.gb");
         Directory.CreateDirectory(Path.GetDirectoryName(romPath)!);
-        File.WriteAllBytes(romPath, TestRoms.CopyLoop());
         session = new SynchronizedGameBoyDebugSession(managed);
         endpoint = GameBoyCommandEndpoint.Start(0, managed, session);
         realtime = new RealtimeRunner(session);
@@ -32,7 +31,7 @@ public sealed class RealtimeRunnerTests : IDisposable
     [Fact]
     public void Command_port_answers_while_frames_advance_at_about_60_fps_between_debug_calls()
     {
-        Load();
+        Load(TestRoms.CopyLoop());
         realtime.Start();
 
         // No tool runs frames here: only the real-time run can make the CPU copy the host's value.
@@ -58,7 +57,7 @@ public sealed class RealtimeRunnerTests : IDisposable
     [Fact]
     public void A_tool_call_runs_alone_and_the_run_resumes_after_it()
     {
-        Load();
+        Load(TestRoms.CopyLoop());
         realtime.Start();
 
         var run = session.RunFrame(120);
@@ -73,7 +72,7 @@ public sealed class RealtimeRunnerTests : IDisposable
     [Fact]
     public void Stopping_freezes_the_emulator()
     {
-        Load();
+        Load(TestRoms.CopyLoop());
         realtime.Start();
         Assert.True(WaitUntil(() => Frames() > 0));
 
@@ -89,7 +88,7 @@ public sealed class RealtimeRunnerTests : IDisposable
     [Fact]
     public void A_breakpoint_stops_the_run_at_the_breakpoint()
     {
-        Load();
+        Load(TestRoms.CopyLoop());
         session.SetBreakpoint(TestRoms.CopyLoopStore, null);
 
         realtime.Start();
@@ -106,11 +105,81 @@ public sealed class RealtimeRunnerTests : IDisposable
         Thread.Sleep(100);
         var idle = realtime.State;
 
-        Load();
+        Load(TestRoms.CopyLoop());
 
         Assert.True(idle.Running);
         Assert.Equal(0UL, idle.FramesRun);
         Assert.True(WaitUntil(() => Frames() > 0), "No frame ran after loading the ROM.");
+    }
+
+    [Fact]
+    public void Starting_again_after_a_breakpoint_continues_past_it_until_its_next_pass()
+    {
+        Load(TestRoms.EveryFourFrames());
+        session.SetBreakpoint(TestRoms.EveryFourFramesPush, null);
+        realtime.Start();
+        Assert.True(WaitUntil(() => !realtime.State.Running), "The run never reached the breakpoint.");
+        var framesAtFirstHit = Frames();
+
+        realtime.Start();
+        Assert.True(WaitUntil(() => !realtime.State.Running), "The run never stopped again.");
+
+        Assert.Equal("breakpoint", realtime.State.StopReason);
+        Assert.Equal("0x0114", session.ReadRegisters().Value.Pc);
+        Assert.InRange(realtime.State.FramesRun, 3UL, 5UL);
+        Assert.InRange(Frames() - framesAtFirstHit, 3UL, 5UL);
+    }
+
+    [Fact]
+    public void Starting_again_after_a_watchpoint_continues_past_the_access_that_stopped_it()
+    {
+        Load(TestRoms.EveryFourFrames());
+        session.SetWatchpointRange(TestRoms.EveryFourFramesStack, 2, WatchpointMode.Write);
+        realtime.Start();
+        Assert.True(WaitUntil(() => !realtime.State.Running), "The run never reached the watchpoint.");
+        var framesAtFirstHit = Frames();
+
+        // PUSH BC writes both watched bytes: the run must not stop again on the second one.
+        realtime.Start();
+        Assert.True(WaitUntil(() => !realtime.State.Running), "The run never stopped again.");
+
+        Assert.Equal("watchpoint", realtime.State.StopReason);
+        Assert.InRange(realtime.State.FramesRun, 3UL, 5UL);
+        Assert.InRange(Frames() - framesAtFirstHit, 3UL, 5UL);
+    }
+
+    [Fact]
+    public void The_run_continues_past_a_breakpoint_a_tool_call_stopped_on()
+    {
+        Load(TestRoms.EveryFourFrames());
+        realtime.Start();
+        ContinueResult? stop = null;
+
+        // One atomic call, like a tool: the background run cannot reach the breakpoint first.
+        session.RunExclusive(() =>
+        {
+            session.SetBreakpoint(TestRoms.EveryFourFramesPush, null);
+            stop = session.ContinueUntilBreak(1_000_000).Value;
+        });
+        var framesAtToolStop = Frames();
+        Assert.True(WaitUntil(() => !realtime.State.Running), "The run never stopped.");
+
+        Assert.Equal("breakpoint", stop?.Reason);
+        Assert.Equal("breakpoint", realtime.State.StopReason);
+        Assert.InRange(Frames() - framesAtToolStop, 3UL, 5UL);
+    }
+
+    [Fact]
+    public void Frames_per_second_after_loading_a_rom_match_the_target_even_when_the_run_waited_for_it()
+    {
+        realtime.Start();
+        Thread.Sleep(500);
+
+        Load(TestRoms.CopyLoop());
+        Assert.True(WaitUntil(() => realtime.State.FramesRun >= 30), "The run never reached 30 frames.");
+        var state = realtime.State;
+
+        Assert.InRange(state.FramesRun / state.ElapsedSeconds, 50, 66);
     }
 
     public void Dispose()
@@ -140,8 +209,9 @@ public sealed class RealtimeRunnerTests : IDisposable
         return false;
     }
 
-    private void Load()
+    private void Load(byte[] rom)
     {
+        File.WriteAllBytes(romPath, rom);
         var loaded = session.LoadRom(romPath);
         Assert.True(loaded.IsSuccess, loaded.Error?.Message);
     }

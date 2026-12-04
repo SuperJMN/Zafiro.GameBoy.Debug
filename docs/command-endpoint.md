@@ -62,7 +62,9 @@ Real-time mode runs the emulator in the background at the Game Boy's own rate, 4
 - Turn it on at startup with `--realtime` (it waits for `load_rom` and then runs), or at any time with the `start_realtime` tool; `stop_realtime` turns it off and `get_realtime_state` reports it.
 - A tool call waits at most for the frame in progress (a few milliseconds), then runs alone: it sees a machine that does not change under it, and a tool that runs frames runs them as fast as ever. The background run resumes when the tool returns. Wall-clock time spent inside tool calls is not made up afterwards.
 - Between tool calls the machine keeps running, so two inspecting calls in a row can see different states. Stop real-time mode for step-by-step debugging.
-- The run stops by itself when a frame ends early on a breakpoint or a watchpoint, leaving the CPU there; `get_realtime_state` then reports `stopReason: "breakpoint"` or `"watchpoint"`. Step past the breakpoint before starting it again, or it stops at once.
+- The run stops by itself when a frame ends early on a breakpoint or a watchpoint, leaving the CPU there; `get_realtime_state` then reports `stopReason: "breakpoint"` or `"watchpoint"`.
+- Starting the run works like a debugger's continue: it first runs the instruction at the current PC with breakpoints and watchpoints ignored, then runs as normal, so `start_realtime` after a stop goes on until the next hit. The run resumes the same way after a tool call that moved the machine (it ran instructions or frames, or loaded a ROM or a state): if that tool stopped on a breakpoint, the background run continues past it once the tool returns. Stop real-time mode first to stay on a breakpoint.
+- `framesRun` and `elapsedSeconds` count from when the run starts emulating, so time spent waiting for `load_rom` does not lower the frame rate they give.
 
 ```bash
 zafiro-gameboy-debug-mcp --command-port 55355 --realtime
