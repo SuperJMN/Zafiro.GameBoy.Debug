@@ -14,6 +14,18 @@ dotnet run --project src/Zafiro.GameBoy.Debug.Mcp/Zafiro.GameBoy.Debug.Mcp.cspro
 
 It binds UDP on `127.0.0.1` only; nothing outside the machine can reach it. The server logs `RetroArch-compatible command endpoint listening on udp://127.0.0.1:<port>` to stderr. An invalid port stops the server at startup.
 
+### A free port per server: `--command-port 0`
+
+With `--command-port 0` the OS picks a free loopback UDP port when the server starts. Use it whenever more than one server may run at once, for example when the server is registered for every agent session: each server gets its own port, a second server does not fail to bind the first one's port, and an AI host started for one session cannot end up reading and writing another session's emulator. It also avoids RetroArch's default port, 55355, when RetroArch is running.
+
+The `get_command_endpoint` tool tells the agent that owns the server which port it got:
+
+```json
+{ "enabled": true, "host": "127.0.0.1", "port": 57388 }
+```
+
+It answers `{ "enabled": false }` when the server was started without `--command-port`. The agent then starts its AI host against that port, for example `RetroSharp.AI.Mcp --port 57388 --addressing bus`.
+
 ## Commands
 
 One command per datagram (several newline-separated commands in one datagram are also accepted, each answered in its own datagram), one reply per datagram, formatted as RetroArch 1.22 does: every reply ends with `\n` except `GET_STATUS CONTENTLESS`. Unknown or malformed commands get no reply, as in RetroArch; a `READ_CORE_RAM` with an address and a count that cannot be served answers `-1`.
@@ -72,7 +84,7 @@ zafiro-gameboy-debug-mcp --command-port 55355 --realtime
 
 ## Pairing with RetroSharp's AI host
 
-1. Start this server with `--command-port 55355` from your MCP client, and `load_rom` the game (for example `samples/emberwick-ai/bin/emberwick-ai.gb` in RetroSharp).
+1. Start this server with `--command-port 55355` from your MCP client, and `load_rom` the game (for example `samples/emberwick-ai/bin/emberwick-ai.gb` in RetroSharp). When several sessions may each start a server, use `--command-port 0` instead and read the port from `get_command_endpoint`.
 2. Start the AI host against the same port:
 
    ```bash

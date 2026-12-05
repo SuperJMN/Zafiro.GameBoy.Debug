@@ -2,7 +2,7 @@
 
 All addresses are hexadecimal strings. Inputs are bounded; trace-like tools require explicit limits. Execution and state results include a `timeline` object with cumulative `frames`, `cycles`, and `instructions` since the last ROM load or reset.
 
-A second program can also read and write the game's memory through the optional RetroArch-compatible command endpoint (`--command-port`); see [command-endpoint.md](command-endpoint.md). For that program, the emulator can also run at real speed between tool calls (`--realtime`, `start_realtime`); see [real-time mode](command-endpoint.md#real-time-mode).
+A second program can also read and write the game's memory through the optional RetroArch-compatible command endpoint (`--command-port`, or `--command-port 0` for a free port that `get_command_endpoint` reports); see [command-endpoint.md](command-endpoint.md). For that program, the emulator can also run at real speed between tool calls (`--realtime`, `start_realtime`); see [real-time mode](command-endpoint.md#real-time-mode).
 
 ## load_rom
 
@@ -433,6 +433,28 @@ Output:
     { "id": "wp-2", "address": "0x9800", "mode": "write", "enabled": true, "length": 32 }
   ]
 }
+```
+
+## get_command_endpoint
+
+Reports the RetroArch-compatible command endpoint (see [command-endpoint.md](command-endpoint.md)). While it listens: its loopback address and UDP port, which is the port the OS chose when the server was started with `--command-port 0`. An AI host started against that port (`RetroSharp.AI.Mcp --port <port>`) reaches this server's emulator.
+
+Input:
+
+```json
+{}
+```
+
+Output while the endpoint listens:
+
+```json
+{ "enabled": true, "host": "127.0.0.1", "port": 57388 }
+```
+
+Output when the server was started without `--command-port`:
+
+```json
+{ "enabled": false }
 ```
 
 ## start_realtime
