@@ -30,14 +30,12 @@ builder.Services.AddSingleton(provider =>
     new SynchronizedGameBoyDebugSession(provider.GetRequiredService<ManagedGameBoyDebugSession>()));
 builder.Services.AddSingleton<IGameBoyDebugSession>(provider => provider.GetRequiredService<SynchronizedGameBoyDebugSession>());
 builder.Services.AddSingleton(provider => new RealtimeRunner(provider.GetRequiredService<SynchronizedGameBoyDebugSession>()));
-if (commandPort.Value is { } port)
-{
-    builder.Services.AddHostedService(provider => new CommandEndpointService(
-        port,
-        provider.GetRequiredService<ManagedGameBoyDebugSession>(),
-        provider.GetRequiredService<SynchronizedGameBoyDebugSession>(),
-        provider.GetRequiredService<ILogger<CommandEndpointService>>()));
-}
+builder.Services.AddSingleton(provider => new CommandEndpointService(
+    commandPort.Value,
+    provider.GetRequiredService<ManagedGameBoyDebugSession>(),
+    provider.GetRequiredService<SynchronizedGameBoyDebugSession>(),
+    provider.GetRequiredService<ILogger<CommandEndpointService>>()));
+builder.Services.AddHostedService(provider => provider.GetRequiredService<CommandEndpointService>());
 
 if (realtime.Enabled)
 {

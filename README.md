@@ -43,7 +43,7 @@ dotnet run --project src/Zafiro.GameBoy.Debug.Mcp/Zafiro.GameBoy.Debug.Mcp.cspro
 
 ### RetroArch-compatible command endpoint
 
-`--command-port <port>` (off by default) opens a UDP endpoint on `127.0.0.1` that speaks the part of RetroArch's Network Command Interface an AI game host uses (`VERSION`, `GET_STATUS`, `READ_CORE_RAM`, `WRITE_CORE_RAM`), so a program such as `RetroSharp.AI.Mcp --port <port>` can read and write the game's memory while this server owns the emulator. Commands are served at frame boundaries, also during long runs. See [docs/command-endpoint.md](docs/command-endpoint.md).
+`--command-port <port>` (off by default) opens a UDP endpoint on `127.0.0.1` that speaks the part of RetroArch's Network Command Interface an AI game host uses (`VERSION`, `GET_STATUS`, `READ_CORE_RAM`, `WRITE_CORE_RAM`), so a program such as `RetroSharp.AI.Mcp --port <port>` can read and write the game's memory while this server owns the emulator. `--command-port 0` binds a free port chosen by the OS, so every server started at once gets its own; the `get_command_endpoint` tool reports it. Commands are served at frame boundaries, also during long runs. See [docs/command-endpoint.md](docs/command-endpoint.md).
 
 ### Real-time mode
 
@@ -100,7 +100,7 @@ Some MCP clients, including Codex, may initially show only the subset of tools t
 1. Verify that the active client entry runs the current package, for example `dnx Zafiro.GameBoy.Debug.Mcp --yes` or `zafiro-gameboy-debug-mcp`.
 2. In Codex, inspect the configured MCP server with `/mcp verbose` and confirm that it points at the expected command.
 3. Ask Codex to search for the exact advanced tool names, for example `gameboy_debug load_rom run_input_timeline capture_screen dump_oam read_screen_region`.
-4. When in doubt, use an MCP inspector or direct MCP client probe against the same command and check the actual `tools/list` response. A local build of the current source should report 45 tools.
+4. When in doubt, use an MCP inspector or direct MCP client probe against the same command and check the actual `tools/list` response. A local build of the current source should report 46 tools.
 
 If the direct `tools/list` response includes a tool but Codex has not surfaced it yet, the package/server is not stale. It is a deferred tool-discovery issue in the client session.
 
@@ -120,6 +120,7 @@ Implemented tools:
 - `start_realtime`
 - `stop_realtime`
 - `get_realtime_state`
+- `get_command_endpoint`
 - `run_input_timeline`
 - `set_joypad`
 - `press_buttons`

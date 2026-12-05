@@ -109,6 +109,10 @@ public static class GameBoyDebugTools
     [Description("Reports whether the real-time background run is on, how many frames it has run and over how many seconds since it started emulating (time waiting for a ROM is not counted), and why it stopped.")]
     public static object GetRealtimeState(RealtimeRunner realtime) => realtime.State;
 
+    [McpServerTool(Name = "get_command_endpoint", ReadOnly = true, Destructive = false)]
+    [Description("Reports the RetroArch-compatible command endpoint an AI host connects to: enabled, host and UDP port while it listens (the port the OS chose when the server was started with --command-port 0), or enabled false when the server was started without --command-port. Start the host against that port, for example RetroSharp.AI.Mcp --port <port>.")]
+    public static object GetCommandEndpoint(CommandEndpointService commandEndpoint) => commandEndpoint.State;
+
     [McpServerTool(Name = "set_joypad", ReadOnly = false, Destructive = false)]
     [Description("Sets the currently held joypad buttons. Pass an empty array to release every button.")]
     public static object SetJoypad(IGameBoyDebugSession session, string[] buttons)

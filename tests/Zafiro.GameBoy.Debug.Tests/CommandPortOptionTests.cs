@@ -22,10 +22,18 @@ public sealed class CommandPortOptionTests
         Assert.Equal(55355, parsed.Value);
     }
 
+    [Fact]
+    public void Port_zero_asks_for_a_free_port()
+    {
+        var parsed = CommandPortOption.Parse("0");
+
+        Assert.True(parsed.IsSuccess);
+        Assert.Equal(0, parsed.Value);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("abc")]
-    [InlineData("0")]
     [InlineData("65536")]
     [InlineData("-1")]
     public void Invalid_ports_are_rejected(string raw)
