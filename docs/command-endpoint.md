@@ -28,13 +28,14 @@ It answers `{ "enabled": false }` when the server was started without `--command
 
 ## Commands
 
-One command per datagram (several newline-separated commands in one datagram are also accepted, each answered in its own datagram), one reply per datagram, formatted as RetroArch 1.22 does: every reply ends with `\n` except `GET_STATUS CONTENTLESS`. Unknown or malformed commands get no reply, as in RetroArch; a `READ_CORE_RAM` with an address and a count that cannot be served answers `-1`.
+One command per datagram (several newline-separated commands in one datagram are also accepted, each answered in its own datagram), one reply per datagram, formatted as RetroArch 1.22 does: every reply ends with `\n` except `GET_STATUS CONTENTLESS`. Unknown or malformed commands get no reply, as in RetroArch; a read with an address and a count that cannot be served answers `-1`.
 
 | Command | Reply |
 |---------|-------|
 | `VERSION` | `1.22.0` — the RetroArch version whose replies the endpoint reproduces. |
 | `GET_STATUS` | `GET_STATUS PLAYING gameboy,<rom header title>,crc32=<crc32 of the ROM file, lowercase hex without leading zeros>` while a ROM is loaded; `GET_STATUS CONTENTLESS` otherwise. Unlike RetroArch, the status is always `PLAYING` (never `PAUSED`), the system id is `gameboy` (RetroArch's Gambatte says `game_boy`) and the title is the cartridge header title (RetroArch uses the content file name); the AI host does not parse this reply. |
 | `READ_CORE_RAM <hex address> <count>` | `READ_CORE_RAM <address, lowercase hex> <byte> <byte> ...` (bytes as two uppercase hex digits), or `READ_CORE_RAM <address> -1` when the range is not readable. |
+| `READ_CORE_MEMORY <hex address> <count>` | `READ_CORE_MEMORY <address, lowercase hex> <byte> <byte> ...`, or `READ_CORE_MEMORY <address> -1 <reason>`, as RetroArch answers it from a core's memory map. This is the command that reaches VRAM, OAM and the I/O registers on RetroArch with Gambatte, so a host written against RetroArch reads the same bytes here. |
 | `WRITE_CORE_RAM <hex address> <hex byte> ...` | No reply. |
 
 Addresses may carry a `0x` prefix.
@@ -43,7 +44,10 @@ Addresses may carry a `0x` prefix.
 
 Addresses are **CPU bus addresses**: `C000` is the first byte of WRAM, as RetroArch's FCEUmm core answers on the NES (not 0-based offsets into a memory region, as Gambatte uses). Banked areas (CGB WRAM `D000-DFFF`, cartridge RAM) show the bank the game has currently mapped.
 
-- **Reads** cover the whole bus: `address + count` must not exceed `0x10000` and `count` must be between 1 and 8192 (so a reply fits in one datagram). Otherwise, or when no ROM is loaded, the reply is `-1`.
+- **Reads** cover the whole bus.
+  - `READ_CORE_RAM`: `address + count` must not exceed `0x10000` and `count` must be between 1 and 8192 (so a reply fits in one datagram). Otherwise, or when no ROM is loaded, the reply is `-1`.
+  - `READ_CORE_MEMORY` treats the bus as a single memory map region, as RetroArch treats one of a core's descriptors: a count that runs past `FFFF`, or above 8192, is cut short and the reply carries the bytes that fit; a count of 0 answers the address alone. It answers `-1 no memory map defined` when no ROM is loaded and `-1 no descriptor for address` for an address above `FFFF`. Unlike Gambatte's memory map, echo RAM `E000-FDFF` and the unusable `FEA0-FEFF` are readable too, and a read is not cut at the edge of a region such as VRAM.
+- **Video memory** reads (VRAM `8000-9FFF`, from the bank `VBK` selects, and OAM `FE00-FE9F`) return the memory's content whatever the PPU or an OAM DMA is doing, through both commands, like `read_memory`, `dump_oam` and the tile map dumps. Through the emulated bus OAM reads `FF` while a DMA runs, and games run it at the start of the vertical blank, close to where frames end and the endpoint serves commands; Gambatte also reads its memory arrays directly.
 - **Writes** are accepted only when the whole range lies in VRAM `8000-9FFF`, cartridge RAM `A000-BFFF`, WRAM `C000-DFFF`, OAM `FE00-FE9F` or HRAM `FF80-FFFE`. Other writes (ROM area, which would switch MBC banks; echo RAM; I/O registers; `IE`) are dropped silently. Accepted writes go through the bus like a CPU store, so `A000-BFFF` behaves as the cartridge decides: dropped when its RAM is disabled or absent, and on an MBC3 with an RTC register selected they set that clock register.
 
 ## When commands run
@@ -56,6 +60,8 @@ Reads and writes never land in the middle of an instruction and never overlap a 
 - While [real-time mode](#real-time-mode) is on, the game runs one frame at a time in the background and commands are served between those frames and at their boundaries, as during a tool run.
 
 A host write is visible to the CPU from the next instruction it executes after the frame boundary.
+
+Every datagram waiting when the endpoint serves is answered in the same go, before the emulator runs again, as RetroArch answers all it has received at a frame boundary. The endpoint also waits up to 2 ms after each datagram for the next one, so a burst a host sends together (for example the reads that rebuild the screen) is one consistent snapshot even when its datagrams arrive a little apart. It gives the emulator back after 10 ms at most, so a host that never stops sending cannot freeze the game; what is still waiting then is served next.
 
 ## Host accesses vs. debugging
 

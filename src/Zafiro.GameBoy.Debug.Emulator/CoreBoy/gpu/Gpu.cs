@@ -325,6 +325,26 @@ namespace CoreBoy.gpu
             return true;
         }
 
+        // Added for Zafiro.GameBoy.Debug: a debugger or host reads VRAM (the bank VBK selects) and OAM from the
+        // memory itself, whatever the PPU is doing and even while an OAM DMA blocks the CPU's view of OAM.
+        public bool TryPeekVideoMemory(int address, out int value)
+        {
+            if (_videoRam0.Accepts(address))
+            {
+                value = GetVideoRam().GetByte(address);
+                return true;
+            }
+
+            if (_oamRam.Accepts(address))
+            {
+                value = _oamRam.GetByte(address);
+                return true;
+            }
+
+            value = 0;
+            return false;
+        }
+
         public Lcdc GetLcdc()
         {
             return _lcdc;

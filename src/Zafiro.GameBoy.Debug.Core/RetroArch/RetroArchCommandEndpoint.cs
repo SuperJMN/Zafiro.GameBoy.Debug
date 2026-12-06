@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -17,11 +18,24 @@ namespace Zafiro.GameBoy.Debug.Core.RetroArch;
 /// <item>The emulator calls <see cref="ServePending"/> at each frame boundary of a run, from the thread running it,
 /// so that a host keeps reaching the game during long runs.</item>
 /// </list>
+/// <para>Either way, every datagram of a burst is served in the same hold, so that a burst of reads is one consistent
+/// snapshot: after serving a datagram the endpoint keeps the emulator for up to <see cref="BurstGap"/> more, waiting
+/// for the burst's next datagram, and for at most <see cref="MaxBurstHold"/> in all, so that a host that never stops
+/// sending cannot freeze the emulator.</para>
 /// </remarks>
 public sealed class RetroArchCommandEndpoint : IDisposable
 {
     private const int MaxDatagramSize = 65507;
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(100);
+
+    /// <summary>
+    /// How long, after serving a datagram, the endpoint waits for another before giving the emulator back: datagrams a
+    /// host sends together arrive further apart than that only when the host itself was held up.
+    /// </summary>
+    public static readonly TimeSpan BurstGap = TimeSpan.FromMilliseconds(2);
+
+    /// <summary>The longest one serving keeps the emulator once it has served a datagram.</summary>
+    public static readonly TimeSpan MaxBurstHold = TimeSpan.FromMilliseconds(10);
 
     private readonly IRetroArchCommandTarget target;
     private readonly Action<Action> runExclusive;
@@ -76,8 +90,9 @@ public sealed class RetroArchCommandEndpoint : IDisposable
     }
 
     /// <summary>
-    /// Serves every datagram already received, without waiting for more. The caller must hold the emulator
-    /// exclusively and be at a point where no instruction is half executed.
+    /// Serves every datagram already received, and those that follow it within <see cref="BurstGap"/> of each other,
+    /// for up to <see cref="MaxBurstHold"/>; returns at once when none is waiting. The caller must hold the emulator exclusively and be at a point where no
+    /// instruction is half executed.
     /// </summary>
     public void ServePending()
     {
@@ -89,8 +104,21 @@ public sealed class RetroArchCommandEndpoint : IDisposable
         try
         {
             // Poll, not Available: an empty datagram reports Available == 0 yet must still be received to leave the queue.
-            while (socket.Poll(TimeSpan.Zero, SelectMode.SelectRead))
+            var wait = TimeSpan.Zero;
+            var firstServed = 0L;
+            while (!disposed && socket.Poll(wait, SelectMode.SelectRead))
             {
+                if (firstServed == 0)
+                {
+                    firstServed = Stopwatch.GetTimestamp();
+                }
+                else if (Stopwatch.GetElapsedTime(firstServed) >= MaxBurstHold)
+                {
+                    // Whatever is still waiting is served at the next frame boundary, or by the listener.
+                    return;
+                }
+
+                wait = BurstGap;
                 EndPoint sender = new IPEndPoint(IPAddress.Any, 0);
                 var received = socket.ReceiveFrom(buffer, ref sender);
                 var datagram = Encoding.ASCII.GetString(buffer, 0, received);

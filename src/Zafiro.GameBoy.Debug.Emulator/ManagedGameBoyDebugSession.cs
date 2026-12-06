@@ -1930,7 +1930,11 @@ namespace Zafiro.GameBoy.Debug.Emulator
             return HostWritableRanges.Any(range => address >= range.Start && last <= range.End);
         }
 
-        private byte ReadByte(ushort address) => (byte)(gameboy.Mmu.GetByte(address) & 0xFF);
+        // Debugger and host reads see VRAM and OAM themselves: through the bus OAM reads FF while a DMA runs,
+        // which is exactly when games refresh it, at the start of the vertical blank.
+        private byte ReadByte(ushort address) => gameboy.TryPeekVideoMemory(address, out var value)
+            ? (byte)value
+            : (byte)(gameboy.Mmu.GetByte(address) & 0xFF);
 
         private TimelineCounters GetTimeline() => new(totalFrames, totalCycles, totalInstructions);
 

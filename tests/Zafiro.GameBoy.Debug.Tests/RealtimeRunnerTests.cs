@@ -182,6 +182,45 @@ public sealed class RealtimeRunnerTests : IDisposable
         Assert.InRange(state.FramesRun / state.ElapsedSeconds, 50, 66);
     }
 
+    [Fact]
+    public void Oam_reads_in_real_time_return_the_table_the_game_copies_each_frame_even_while_its_dma_runs()
+    {
+        Load(TestRoms.FrameEndDma());
+        byte[] table = [.. Enumerable.Range(0, 0xA0).Select(value => (byte)(value ^ 0x5A))];
+        session.WriteMemory(0xC000, table);
+        session.RunFrame(2);
+        var expected = $"READ_CORE_MEMORY fe00 {string.Join(' ', table.Select(b => b.ToString("X2")))}";
+        realtime.Start();
+
+        var replies = Enumerable.Range(0, 100).Select(_ => Ask("READ_CORE_MEMORY FE00 160")).ToList();
+
+        Assert.All(replies, reply => Assert.Equal(expected, reply));
+        Assert.Equal(table[..4], OamSpriteBytes(session.ReadOam().Value.Sprites[0]));
+    }
+
+    [Fact]
+    public void A_burst_of_reads_sent_together_is_answered_before_the_next_frame_runs()
+    {
+        Load(TestRoms.FrameEndDma());
+        realtime.Start();
+        Assert.True(WaitUntil(() => Frames() > 2), "The real-time run never ran a frame.");
+
+        for (var burst = 0; burst < 10; burst++)
+        {
+            foreach (var _ in Enumerable.Range(0, 23))
+            {
+                Send($"READ_CORE_MEMORY {TestRoms.FrameEndDmaCounter:X4} 1");
+
+                // A host builds each command before sending it, so the datagrams of a burst arrive a little apart.
+                BusyWait(TimeSpan.FromMicroseconds(200));
+            }
+
+            var replies = Enumerable.Range(0, 23).Select(_ => Receive()).ToList();
+
+            Assert.Single(replies.Distinct());
+        }
+    }
+
     public void Dispose()
     {
         realtime.Dispose();
@@ -209,6 +248,14 @@ public sealed class RealtimeRunnerTests : IDisposable
         return false;
     }
 
+    private static void BusyWait(TimeSpan duration)
+    {
+        var start = Stopwatch.GetTimestamp();
+        while (Stopwatch.GetElapsedTime(start) < duration)
+        {
+        }
+    }
+
     private void Load(byte[] rom)
     {
         File.WriteAllBytes(romPath, rom);
@@ -225,8 +272,16 @@ public sealed class RealtimeRunnerTests : IDisposable
     private string Ask(string command)
     {
         Send(command);
+        return Receive();
+    }
+
+    private string Receive()
+    {
         var receive = client.ReceiveAsync();
-        Assert.True(receive.Wait(Timeout), $"No reply to '{command}'.");
+        Assert.True(receive.Wait(Timeout), "No reply.");
         return Encoding.ASCII.GetString(receive.Result.Buffer).TrimEnd('\n');
     }
+
+    private static byte[] OamSpriteBytes(OamSprite sprite) =>
+        [(byte)sprite.Y, (byte)sprite.X, Convert.ToByte(sprite.Tile[2..], 16), Convert.ToByte(sprite.Attributes[2..], 16)];
 }

@@ -84,6 +84,74 @@ public sealed class RetroArchCommandProcessorTests
     }
 
     [Fact]
+    public void Read_core_memory_echoes_the_address_and_lists_bytes()
+    {
+        var target = new FakeTarget { Content = Playing };
+        target.Memory[0xFE00] = 0x10;
+        target.Memory[0xFE01] = 0x08;
+
+        var replies = RetroArchCommandProcessor.Handle("READ_CORE_MEMORY 0xFE00 2\n", target);
+
+        Assert.Equal(["READ_CORE_MEMORY fe00 10 08\n"], replies);
+    }
+
+    [Theory]
+    [InlineData("READ_CORE_MEMORY FFFE 4", "READ_CORE_MEMORY fffe 00 00\n")]
+    [InlineData("READ_CORE_MEMORY C000 0", "READ_CORE_MEMORY c000\n")]
+    public void Read_core_memory_cuts_a_count_past_the_end_of_the_bus_short(string command, string expected)
+    {
+        var replies = RetroArchCommandProcessor.Handle(command, new FakeTarget { Content = Playing });
+
+        Assert.Equal([expected], replies);
+    }
+
+    [Theory]
+    [InlineData("READ_CORE_MEMORY 0 9000")]
+    [InlineData("READ_CORE_MEMORY 0 -1")]
+    public void Read_core_memory_serves_at_most_the_largest_read(string command)
+    {
+        var replies = RetroArchCommandProcessor.Handle(command, new FakeTarget { Content = Playing });
+
+        Assert.Equal(RetroArchCommandProcessor.MaxReadLength, replies.Single().Split(' ').Length - 2);
+    }
+
+    [Fact]
+    public void Read_core_memory_past_the_bus_answers_minus_one_and_a_reason()
+    {
+        var replies = RetroArchCommandProcessor.Handle("READ_CORE_MEMORY 10000 1", new FakeTarget { Content = Playing });
+
+        Assert.Equal(["READ_CORE_MEMORY 10000 -1 no descriptor for address\n"], replies);
+    }
+
+    [Fact]
+    public void Read_core_memory_without_content_answers_minus_one_and_a_reason()
+    {
+        var replies = RetroArchCommandProcessor.Handle("READ_CORE_MEMORY C000 1", new FakeTarget());
+
+        Assert.Equal(["READ_CORE_MEMORY c000 -1 no memory map defined\n"], replies);
+    }
+
+    [Fact]
+    public void Read_core_memory_refused_by_the_target_answers_minus_one_and_a_reason()
+    {
+        var replies = RetroArchCommandProcessor.Handle("READ_CORE_MEMORY C000 1", new FakeTarget { Content = Playing, Readable = false });
+
+        Assert.Equal(["READ_CORE_MEMORY c000 -1 no data for descriptor\n"], replies);
+    }
+
+    [Theory]
+    [InlineData("READ_CORE_MEMORY")]
+    [InlineData("READ_CORE_MEMORY C000")]
+    [InlineData("READ_CORE_MEMORY C000 zz")]
+    [InlineData("READ_CORE_MEMORY zz 1")]
+    public void Read_core_memory_without_an_address_and_a_count_gets_no_reply(string command)
+    {
+        var replies = RetroArchCommandProcessor.Handle(command, new FakeTarget { Content = Playing });
+
+        Assert.Empty(replies);
+    }
+
+    [Fact]
     public void Write_core_ram_writes_bytes_and_does_not_reply()
     {
         var target = new FakeTarget();
@@ -133,6 +201,8 @@ public sealed class RetroArchCommandProcessorTests
     {
         Assert.Equal(0xCBF43926u, Crc32.Compute("123456789"u8));
     }
+
+    private static readonly RetroArchContent Playing = new("gameboy", "HOSTTEST", 0x1234);
 
     private sealed class FakeTarget : IRetroArchCommandTarget
     {

@@ -27,6 +27,10 @@ namespace CoreBoy
         public bool TryCopyVideoRamBank(int bank, Span<byte> destination) =>
             _gpu.TryCopyVideoRamBank(bank, destination);
 
+        // Added for Zafiro.GameBoy.Debug: see Gpu.TryPeekVideoMemory.
+        public bool TryPeekVideoMemory(int address, out int value) =>
+            _gpu.TryPeekVideoMemory(address, out value);
+
         private readonly Gpu _gpu;
         private readonly Timer _timer;
         private readonly Dma _dma;
