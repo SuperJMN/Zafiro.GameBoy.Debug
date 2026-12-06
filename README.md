@@ -43,7 +43,7 @@ dotnet run --project src/Zafiro.GameBoy.Debug.Mcp/Zafiro.GameBoy.Debug.Mcp.cspro
 
 ### RetroArch-compatible command endpoint
 
-`--command-port <port>` (off by default) opens a UDP endpoint on `127.0.0.1` that speaks the part of RetroArch's Network Command Interface an AI game host uses (`VERSION`, `GET_STATUS`, `READ_CORE_RAM`, `WRITE_CORE_RAM`), so a program such as `RetroSharp.AI.Mcp --port <port>` can read and write the game's memory while this server owns the emulator. `--command-port 0` binds a free port chosen by the OS, so every server started at once gets its own; the `get_command_endpoint` tool reports it. Commands are served at frame boundaries, also during long runs. See [docs/command-endpoint.md](docs/command-endpoint.md).
+`--command-port <port>` (off by default) opens a UDP endpoint on `127.0.0.1` that speaks the part of RetroArch's Network Command Interface an AI game host uses (`VERSION`, `GET_STATUS`, `READ_CORE_RAM`, `READ_CORE_MEMORY`, `WRITE_CORE_RAM`), so a program such as `RetroSharp.AI.Mcp --port <port>` can read and write the game's memory while this server owns the emulator. `--command-port 0` binds a free port chosen by the OS, so every server started at once gets its own; the `get_command_endpoint` tool reports it. Commands are served at frame boundaries, also during long runs. See [docs/command-endpoint.md](docs/command-endpoint.md).
 
 ### Real-time mode
 

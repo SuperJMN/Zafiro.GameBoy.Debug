@@ -66,6 +66,45 @@ public sealed class RetroArchCommandEndpointTests : IDisposable
         Assert.Equal("READ_CORE_RAM c000 A1 01 B9", Ask("READ_CORE_RAM C000 3"));
     }
 
+    [Theory]
+    [InlineData(0x8000, 16)]
+    [InlineData(0xFE00, 8)]
+    [InlineData(0xFF40, 12)]
+    public void Read_core_memory_answers_with_the_bytes_read_memory_gives(ushort address, int count)
+    {
+        Load();
+        session.WriteMemory(0x8000, Enumerable.Range(1, 16).Select(value => (byte)value).ToArray());
+        session.WriteMemory(0xFE00, [0x10, 0x08, 0x2A, 0x80, 0x18, 0x10, 0x2B, 0x00]);
+        var memory = session.ReadMemory(address, count).Value.Bytes;
+
+        Assert.Equal(BytesReply("READ_CORE_MEMORY", address, memory), Ask($"READ_CORE_MEMORY {address:X4} {count}"));
+    }
+
+    [Fact]
+    public void Video_memory_reads_return_oam_while_an_oam_dma_runs()
+    {
+        Load(TestRoms.FrameEndDma());
+        byte[] previous = [.. Enumerable.Range(0, 0xA0).Select(value => (byte)value)];
+        byte[] copied = [.. Enumerable.Range(0, 0xA0).Select(value => (byte)(0xA0 - value))];
+        session.WriteMemory(0xFE00, previous);
+        session.WriteMemory(0xC000, copied);
+        var breakpoint = session.SetBreakpoint(TestRoms.FrameEndDmaAfterStart, null).Value.BreakpointId;
+        Assert.True(session.ContinueUntilBreak(1_000_000).Value.Stopped);
+        session.ClearBreakpoint(breakpoint);
+
+        // The DMA just started: it blocks the CPU's view of OAM and copies the table only when it ends.
+        session.StepInstruction(1);
+
+        Assert.Equal(BytesReply("READ_CORE_MEMORY", 0xFE00, previous), Ask("READ_CORE_MEMORY FE00 160"));
+        Assert.Equal(BytesReply("READ_CORE_RAM", 0xFE00, previous), Ask("READ_CORE_RAM FE00 160"));
+        Assert.Equal(previous, session.ReadMemory(0xFE00, 0xA0).Value.Bytes);
+        Assert.Equal(previous[..4], OamSpriteBytes(session.ReadOam().Value.Sprites[0]));
+
+        session.RunFrame(1);
+
+        Assert.Equal(BytesReply("READ_CORE_MEMORY", 0xFE00, copied), Ask("READ_CORE_MEMORY FE00 160"));
+    }
+
     [Fact]
     public void Out_of_range_reads_answer_minus_one()
     {
@@ -183,6 +222,20 @@ public sealed class RetroArchCommandEndpointTests : IDisposable
         var loaded = session.LoadRom(romPath);
         Assert.True(loaded.IsSuccess, loaded.Error?.Message);
     }
+
+    private void Load(byte[] rom)
+    {
+        File.WriteAllBytes(romPath, rom);
+        Load();
+    }
+
+    private static string BytesReply(string command, ushort address, IEnumerable<byte> bytes) =>
+        $"{command} {address:x} {string.Join(' ', bytes.Select(b => b.ToString("X2")))}";
+
+    private static byte[] OamSpriteBytes(OamSprite sprite) =>
+        [(byte)sprite.Y, (byte)sprite.X, ParseByte(sprite.Tile), ParseByte(sprite.Attributes)];
+
+    private static byte ParseByte(string hex) => Convert.ToByte(hex[2..], 16);
 
     private void Send(string command)
     {

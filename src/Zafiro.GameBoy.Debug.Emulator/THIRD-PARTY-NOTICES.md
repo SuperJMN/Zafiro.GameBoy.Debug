@@ -56,6 +56,9 @@ debugging host. Emulation logic is otherwise unchanged.
 - `cpu/Cpu`: added a read-only `InterruptMasterEnabled` accessor (IME is not memory-mapped).
 - `memory/Mmu`: added a `WriteObserver` hook to support the find_last_writer /
   trace_until_write debugging tools.
+- `gpu/Gpu`, `Gameboy`: added a `TryPeekVideoMemory` accessor so that debugger and
+  host reads of VRAM and OAM see the memory itself, even while an OAM DMA blocks the
+  CPU's view of OAM.
 
 ---
 

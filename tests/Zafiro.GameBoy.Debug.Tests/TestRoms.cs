@@ -53,4 +53,38 @@ internal static class TestRoms
         "HOSTTEST"u8.ToArray().CopyTo(rom, 0x134);
         return rom;
     }
+
+    /// <summary>The instruction <see cref="FrameEndDma"/> runs right after starting the OAM DMA, at 0x0113: <c>INC [HL]</c>.</summary>
+    public const ushort FrameEndDmaAfterStart = 0x0113;
+
+    /// <summary>The frame counter <see cref="FrameEndDma"/> increments once a frame.</summary>
+    public const ushort FrameEndDmaCounter = 0xC200;
+
+    /// <summary>
+    /// A 32 KiB ROM titled HOSTTEST that, like a game, starts an OAM DMA from 0xC000 in every vertical blank, and then
+    /// increments the frame counter at <see cref="FrameEndDmaCounter"/>. It starts it as the last line, 153, begins, so
+    /// the DMA (about 1.4 lines long) is still running when the frame ends: with the LCD never turned off, frames end as
+    /// line 0 begins.
+    /// </summary>
+    public static byte[] FrameEndDma()
+    {
+        var rom = new byte[0x8000];
+        byte[] program =
+        [
+            0x21, 0x00, 0xC2, // 0x0100 LD HL, 0xC200
+            0xF0, 0x44,       // 0x0103 LDH A, [LY]
+            0xFE, 0x98,       // 0x0105 CP 152
+            0x20, 0xFA,       // 0x0107 JR NZ, 0x0103
+            0xF0, 0x44,       // 0x0109 LDH A, [LY]
+            0xFE, 0x98,       // 0x010B CP 152
+            0x28, 0xFA,       // 0x010D JR Z, 0x0109
+            0x3E, 0xC0,       // 0x010F LD A, 0xC0
+            0xE0, 0x46,       // 0x0111 LDH [DMA], A
+            0x34,             // 0x0113 INC [HL]
+            0x18, 0xED,       // 0x0114 JR 0x0103
+        ];
+        program.CopyTo(rom, 0x100);
+        "HOSTTEST"u8.ToArray().CopyTo(rom, 0x134);
+        return rom;
+    }
 }
