@@ -1,59 +1,19 @@
-# Zafiro.GameBoy.Debug.Mcp
+# Zafiro.GameBoy.Debug
 
-`Zafiro.GameBoy.Debug.Mcp` is a cross-platform .NET MCP server for inspecting and controlling a Game Boy or Game Boy Color ROM. It includes bounded workflows for correlating transient screen corruption with RAM, tilemap, PPU, VRAM, OAM, and LCD-register state. It is distributed as a .NET tool (command: `zafiro-gameboy-debug-mcp`).
+[![NuGet](https://img.shields.io/nuget/v/Zafiro.GameBoy.Debug.Mcp.svg)](https://www.nuget.org/packages/Zafiro.GameBoy.Debug.Mcp)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/SuperJMN/Zafiro.GameBoy.Debug/blob/master/LICENSE)
 
-The emulator core is **pure managed C#** (a trimmed, vendored copy of the MIT-licensed [CoreBoy](https://github.com/davidwhitney/CoreBoy), itself a port of [coffee-gb](https://github.com/trekawek/coffee-gb)). There are **no native dependencies**, so a single package runs anywhere .NET 10 runs — Windows, macOS and Linux, on x64 and arm64.
+**A Game Boy and Game Boy Color debugger for AI agents.** It is an [MCP](https://modelcontextprotocol.io) server: plug it into Claude Code, Codex, Claude Desktop, VS Code or any other MCP client, and the agent can load a ROM, play it, step through its code, set breakpoints and watchpoints, read and write memory, inspect the PPU, tiles and sprites, and look at the screen.
 
-## Install
+- **Runs everywhere .NET 10 runs.** The emulator is pure managed C#: no native libraries, one package for Windows, macOS and Linux on x64 and arm64.
+- **Deterministic.** Time only advances when a tool runs frames or instructions, and the same inputs give the same frames. Savestates and input timelines make a bug reproducible.
+- **Bounded.** Every tool that runs the machine takes an explicit limit (instructions, frames, events), so an agent never hangs the server.
+- **Built for visual bugs.** Beyond the classic debugger, it can watch frames go by and tie a glitch on screen to the RAM, VRAM, OAM and LCD-register writes that caused it.
+- **Shares the game with an AI host.** An optional [RetroArch-compatible command endpoint](https://github.com/SuperJMN/Zafiro.GameBoy.Debug/blob/master/docs/command-endpoint.md) lets a second program read and write the game's memory, and [real-time mode](https://github.com/SuperJMN/Zafiro.GameBoy.Debug/blob/master/docs/realtime-mode.md) keeps the game running at its real speed between tool calls.
 
-Run it on demand with .NET 10's `dnx` (no install required):
+## Quick start
 
-```bash
-dnx Zafiro.GameBoy.Debug.Mcp
-```
-
-Or install it globally:
-
-```bash
-dotnet tool install -g Zafiro.GameBoy.Debug.Mcp
-zafiro-gameboy-debug-mcp
-```
-
-## Build
-
-Requirements:
-
-- .NET 10 SDK
-
-Build the solution:
-
-```bash
-dotnet build Zafiro.GameBoy.Debug.slnx
-```
-
-That's it — no native toolchain or build step is required.
-
-## Run
-
-From the repo root:
-
-```bash
-dotnet run --project src/Zafiro.GameBoy.Debug.Mcp/Zafiro.GameBoy.Debug.Mcp.csproj
-```
-
-### RetroArch-compatible command endpoint
-
-`--command-port <port>` (off by default) opens a UDP endpoint on `127.0.0.1` that speaks the part of RetroArch's Network Command Interface an AI game host uses (`VERSION`, `GET_STATUS`, `READ_CORE_RAM`, `READ_CORE_MEMORY`, `WRITE_CORE_RAM`), so a program such as `RetroSharp.AI.Mcp --port <port>` can read and write the game's memory while this server owns the emulator. `--command-port 0` binds a free port chosen by the OS, so every server started at once gets its own; the `get_command_endpoint` tool reports it. Commands are served at frame boundaries, also during long runs. See [docs/command-endpoint.md](docs/command-endpoint.md).
-
-### Real-time mode
-
-`--realtime` (or the `start_realtime` tool) runs the emulator in the background at the Game Boy's real speed between tool calls, so an attached AI host and the debugger share realistic timing. Each tool call still runs alone on a machine that does not change under it. See [real-time mode](docs/command-endpoint.md#real-time-mode).
-
-Screen captures are returned inline as PNG images over MCP by default. Pass a safe relative `.png` path to `capture_screen` when you want a file artifact written under the current working directory.
-
-## Connect An MCP Client
-
-Use stdio transport. With the tool installed (or via `dnx`), the client entry is path-independent:
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download). Add the server to your MCP client; `dnx` downloads and runs the latest version, with nothing to install:
 
 ```json
 {
@@ -66,142 +26,128 @@ Use stdio transport. With the tool installed (or via `dnx`), the client entry is
 }
 ```
 
-If you installed the tool globally (`dotnet tool install -g Zafiro.GameBoy.Debug.Mcp`), use the command directly:
+With Claude Code, the same thing from the command line:
 
-```json
-{
-  "mcpServers": {
-    "gameboy": {
-      "command": "zafiro-gameboy-debug-mcp"
-    }
-  }
-}
+```bash
+claude mcp add gameboy -- dnx Zafiro.GameBoy.Debug.Mcp --yes
 ```
 
-For development against a local checkout you can still run it from source:
+Then ask the agent something like *"Load `~/roms/game.gb`, run it for two seconds and show me the screen"*, or *"Find which code writes the player's X position at `$C120`"*.
+
+If you prefer a global install, use the `zafiro-gameboy-debug-mcp` command:
+
+```bash
+dotnet tool install -g Zafiro.GameBoy.Debug.Mcp
+```
+
+```json
+{ "mcpServers": { "gameboy": { "command": "zafiro-gameboy-debug-mcp" } } }
+```
+
+The server talks MCP over stdio and writes its logs to stderr.
+
+## What the agent can do
+
+46 tools, grouped by purpose. The [tool reference](https://github.com/SuperJMN/Zafiro.GameBoy.Debug/blob/master/docs/mcp-tools.md) has every parameter, limit and result.
+
+| Area | Tools |
+|------|-------|
+| Session | `load_rom`, `reset`, `get_state`, `save_state`, `load_state` |
+| Running | `run_frame`, `step_instruction`, `step_over`, `step_out`, `continue_until_break`, `run_until_condition` |
+| Input | `set_joypad`, `press_buttons`, `run_input_timeline` |
+| Breakpoints and watchpoints | `set_breakpoint`, `clear_breakpoint`, `list_breakpoints`, `set_watchpoint`, `set_watchpoint_range`, `clear_watchpoint`, `list_watchpoints` |
+| CPU and memory | `read_registers`, `read_memory`, `write_memory`, `disassemble` |
+| Symbols | `load_symbols`, `resolve_symbol`, `read_symbol` |
+| Who wrote this? | `find_last_writer`, `find_last_writers`, `trace_until_write`, `trace_until_write_range` |
+| Screen and video | `capture_screen`, `read_screen_region`, `read_ppu_state`, `dump_oam`, `dump_tilemap`, `dump_tilemaps`, `dump_tileset` |
+| Glitch hunting | `observe_screen`, `observe_execution`, `trace_video_writes` |
+| Real time and AI hosts | `start_realtime`, `stop_realtime`, `get_realtime_state`, `get_command_endpoint` |
+
+Breakpoints and `run_until_condition` accept simple conditions such as `A == 0x10`, `LY >= 0x90` or `[HL] < 4`. Screenshots come back as inline PNG images, so the agent sees them directly.
+
+## Command-line options
+
+| Option | Effect |
+|--------|--------|
+| `--command-port <port>` | Opens the [RetroArch-compatible command endpoint](https://github.com/SuperJMN/Zafiro.GameBoy.Debug/blob/master/docs/command-endpoint.md) on UDP `127.0.0.1:<port>`. Off by default. `0` picks a free port, which `get_command_endpoint` reports. |
+| `--realtime` | Runs the game at its real speed between tool calls from the moment a ROM is loaded. See [real-time mode](https://github.com/SuperJMN/Zafiro.GameBoy.Debug/blob/master/docs/realtime-mode.md). |
+
+Add them after the package or command name, for example `"args": ["Zafiro.GameBoy.Debug.Mcp", "--yes", "--command-port", "0"]` with `dnx`, or `zafiro-gameboy-debug-mcp --command-port 0 --realtime`.
+
+## Documentation
+
+| Document | What it covers |
+|----------|----------------|
+| [Walkthrough](https://github.com/SuperJMN/Zafiro.GameBoy.Debug/blob/master/docs/walkthrough.md) | A first debugging session, tool call by tool call. |
+| [Tool reference](https://github.com/SuperJMN/Zafiro.GameBoy.Debug/blob/master/docs/mcp-tools.md) | Every tool: parameters, limits, results, errors. |
+| [Investigating screen corruption](https://github.com/SuperJMN/Zafiro.GameBoy.Debug/blob/master/docs/investigating-screen-corruption.md) | How to catch a one-frame glitch and find the write behind it. |
+| [Command endpoint](https://github.com/SuperJMN/Zafiro.GameBoy.Debug/blob/master/docs/command-endpoint.md) | Letting a second program (such as RetroSharp's AI host) read and write the game's memory. |
+| [Real-time mode](https://github.com/SuperJMN/Zafiro.GameBoy.Debug/blob/master/docs/realtime-mode.md) | Running the game at real speed between tool calls. |
+| [Troubleshooting](https://github.com/SuperJMN/Zafiro.GameBoy.Debug/blob/master/docs/troubleshooting.md) | Missing tools in the client, stale packages, common errors. |
+| [Legacy SameBoy backend](https://github.com/SuperJMN/Zafiro.GameBoy.Debug/blob/master/docs/legacy-sameboy-backend.md) | The optional native backend kept for comparison; not part of the tool. |
+
+## Limitations
+
+- **No boot ROM.** The game starts from the standard post-boot register state. That is deterministic and fine for debugging, but the boot sequence itself is not emulated.
+- **Savestates are frame-level.** They keep the CPU registers and all CPU-visible RAM and I/O, but not the MBC bank selection or the PPU/APU position inside a frame. Save and load them between frames.
+- **Simple symbol files.** `.sym` files are read as `BANK:ADDR Name` or `ADDR Name` lines, with `;` or `#` comments (the format RGBDS, BGB and SameBoy write).
+- **Single-comparison conditions.** A breakpoint condition is one comparison; there is no `&&` or `||`.
+- **Write history is not time travel.** `find_last_writer` and `find_last_writers` only know about writes made since the ROM was loaded.
+
+## Packages
+
+The tool is built on three libraries, also on NuGet, for programs that want to drive the emulator directly:
+
+| Package | Contents |
+|---------|----------|
+| [`Zafiro.GameBoy.Debug.Mcp`](https://www.nuget.org/packages/Zafiro.GameBoy.Debug.Mcp) | The MCP server, as a .NET tool. |
+| [`Zafiro.GameBoy.Debug.Emulator`](https://www.nuget.org/packages/Zafiro.GameBoy.Debug.Emulator) | The managed emulator and its debug session. |
+| [`Zafiro.GameBoy.Debug.Core`](https://www.nuget.org/packages/Zafiro.GameBoy.Debug.Core) | Debug-session contracts and models, disassembler, observers, the RetroArch command processor. |
+| [`Zafiro.GameBoy.Debug.Symbols`](https://www.nuget.org/packages/Zafiro.GameBoy.Debug.Symbols) | Symbol-file loading and lookup. |
+
+## Building from source
+
+```bash
+git clone https://github.com/SuperJMN/Zafiro.GameBoy.Debug.git
+cd Zafiro.GameBoy.Debug
+dotnet build Zafiro.GameBoy.Debug.slnx
+dotnet test Zafiro.GameBoy.Debug.slnx
+```
+
+Only the .NET 10 SDK is needed. To point an MCP client at your checkout:
 
 ```json
 {
   "mcpServers": {
     "gameboy": {
       "command": "dotnet",
-      "args": ["run", "--project", "src/Zafiro.GameBoy.Debug.Mcp/Zafiro.GameBoy.Debug.Mcp.csproj"]
+      "args": ["run", "--project", "/path/to/Zafiro.GameBoy.Debug/src/Zafiro.GameBoy.Debug.Mcp"]
     }
   }
 }
 ```
 
-### Codex Tool Discovery Troubleshooting
+Repository layout:
 
-The current source exposes 45 MCP tools through the server's real `tools/list` output, including advanced debugging tools such as `observe_execution`, `trace_video_writes`, `observe_screen`, `dump_tilemaps`, `run_input_timeline`, and `trace_until_write`.
+| Path | Contents |
+|------|----------|
+| `src/Zafiro.GameBoy.Debug.Mcp` | The MCP server: tools, command-line options, command endpoint, real-time runner. |
+| `src/Zafiro.GameBoy.Debug.Emulator` | The vendored CoreBoy core and `ManagedGameBoyDebugSession`. |
+| `src/Zafiro.GameBoy.Debug.Core` | `IGameBoyDebugSession`, result models, breakpoints, watchpoints, observers, disassembler. |
+| `src/Zafiro.GameBoy.Debug.Symbols` | Symbol files. |
+| `src/Zafiro.GameBoy.Debug.SameBoy`, `native/`, `scripts/` | The [legacy SameBoy backend](https://github.com/SuperJMN/Zafiro.GameBoy.Debug/blob/master/docs/legacy-sameboy-backend.md) (not packaged). |
+| `tests/Zafiro.GameBoy.Debug.Tests` | Unit and integration tests. The SameBoy tests run only when its native library has been built. |
 
-Some MCP clients, including Codex, may initially show only the subset of tools that has been surfaced to the current model session. Do not treat that initial visible subset as the complete server capability list. If tools such as `capture_screen` or `run_input_timeline` appear to be missing:
+### Releases
 
-1. Verify that the active client entry runs the current package, for example `dnx Zafiro.GameBoy.Debug.Mcp --yes` or `zafiro-gameboy-debug-mcp`.
-2. In Codex, inspect the configured MCP server with `/mcp verbose` and confirm that it points at the expected command.
-3. Ask Codex to search for the exact advanced tool names, for example `gameboy_debug load_rom run_input_timeline capture_screen dump_oam read_screen_region`.
-4. When in doubt, use an MCP inspector or direct MCP client probe against the same command and check the actual `tools/list` response. A local build of the current source should report 46 tools.
-
-If the direct `tools/list` response includes a tool but Codex has not surfaced it yet, the package/server is not stale. It is a deferred tool-discovery issue in the client session.
-
-## Tools
-
-Implemented tools:
-
-- `load_rom`
-- `save_state`
-- `load_state`
-- `reset`
-- `step_instruction`
-- `step_over`
-- `step_out`
-- `run_until_condition`
-- `run_frame`
-- `start_realtime`
-- `stop_realtime`
-- `get_realtime_state`
-- `get_command_endpoint`
-- `run_input_timeline`
-- `set_joypad`
-- `press_buttons`
-- `continue_until_break`
-- `set_breakpoint`
-- `clear_breakpoint`
-- `list_breakpoints`
-- `set_watchpoint`
-- `clear_watchpoint`
-- `list_watchpoints`
-- `set_watchpoint_range`
-- `get_state`
-- `read_registers`
-- `read_memory`
-- `write_memory`
-- `disassemble`
-- `load_symbols`
-- `resolve_symbol`
-- `read_symbol`
-- `dump_oam`
-- `read_ppu_state`
-- `capture_screen`
-- `read_screen_region`
-- `find_last_writer`
-- `find_last_writers`
-- `trace_until_write`
-- `trace_until_write_range`
-- `trace_video_writes`
-- `observe_screen`
-- `observe_execution`
-- `dump_tilemaps`
-- `dump_tilemap`
-- `dump_tileset`
-
-See [docs/mcp-tools.md](docs/mcp-tools.md) for schemas and examples.
-
-## Current Limitations
-
-- The managed core skips the external boot ROM and applies a standard post-boot register state. This is deterministic and practical for debugging, but it is not a boot-ROM-accurate startup trace.
-- Conditional breakpoints and `run_until_condition` are evaluated by the C# session loop and support register, PPU/IO alias, and memory comparisons such as `A == 0x10`, `LY >= 0x90`, `SCX == 4`, `HL >= 0xC000`, and `[HL] < 4`.
-- `.sym` parsing is intentionally simple: `BANK:ADDR Name` and `ADDR Name` lines with `;` or `#` comments.
-- `capture_screen` returns inline PNG image content unless a safe relative `.png` artifact path is provided.
-- Exact continuous video-write correlation and atomic CGB tilemap-bank snapshots require the managed CoreBoy backend used by the MCP host. The legacy SameBoy project supports `observe_screen` only when no managed breakpoints are set, because its native frame API cannot stop within a frame, and reports explicit `not_supported` results for managed-only workflows.
-- Savestates capture CPU registers and all CPU-visible RAM/IO; MBC bank selection and sub-frame PPU/APU timing are not captured, so save/restore is intended at frame boundaries.
-
-## Emulator Core
-
-The emulator is a pure-managed C# core: a trimmed, vendored copy of [CoreBoy](https://github.com/davidwhitney/CoreBoy) by David Whitney (MIT), itself a C# port of [coffee-gb](https://github.com/trekawek/coffee-gb) by Tomasz Rękawek (MIT). Only the emulation core is kept (CPU, MMU, PPU, timers, interrupts, sound, serial, cartridge mappers); UI/audio frontends and their dependencies are removed. See [`src/Zafiro.GameBoy.Debug.Emulator/THIRD-PARTY-NOTICES.md`](src/Zafiro.GameBoy.Debug.Emulator/THIRD-PARTY-NOTICES.md) for full attribution, license texts, and the list of modifications.
-
-A legacy, optional native backend (`Zafiro.GameBoy.Debug.SameBoy`) links against [SameBoy](https://github.com/LIJI32/SameBoy) by Lior Halphon (Expat/MIT). SameBoy is not vendored and is not part of the published tool; it is cloned and built from source only if a developer opts in.
-
-## License
-
-This project is licensed under the [MIT License](LICENSE) © José Manuel Nieto (@SuperJMN).
-
-It includes third-party software under its own license. The vendored CoreBoy core (MIT) is distributed inside the `Zafiro.GameBoy.Debug.Mcp` package; its copyright notice and the notices for all third-party components are reproduced in [`THIRD-PARTY-NOTICES.md`](src/Zafiro.GameBoy.Debug.Emulator/THIRD-PARTY-NOTICES.md), which is also bundled in the published package. All third-party authors retain full ownership of their work.
-
-## Test
-
-```bash
-dotnet test Zafiro.GameBoy.Debug.slnx
-```
-
-The managed-core integration tests run on every platform with no native dependency. If the optional SameBoy native library (`native/out/linux-x64/libgameboy_debug_sameboy.so`) exists, the legacy SameBoy integration tests also run.
-
-## Deployment
-
-Distribution is handled by [DotnetDeployer](https://github.com/SuperJMN/DotnetDeployer), configured in [`deployer.yaml`](deployer.yaml). It packs every packable project and pushes it to NuGet: the `Zafiro.GameBoy.Debug.Mcp` tool and the libraries it is built on, for other programs that drive the emulator directly:
-
-| Package | Contents |
-|---------|----------|
-| `Zafiro.GameBoy.Debug.Emulator` | the managed emulator (vendored CoreBoy) and its debug session |
-| `Zafiro.GameBoy.Debug.Core` | debug session contracts and models |
-| `Zafiro.GameBoy.Debug.Symbols` | RGBDS symbol files |
-
-Because the emulator core is pure managed C#, every package is a single architecture-agnostic artifact that runs on every platform — no per-RID native builds.
-
-Publish locally (requires the `NUGET_API_KEY` environment variable):
+Every commit to `master` is built and published to NuGet by [DotnetDeployer.Fleet](https://github.com/SuperJMN/DotnetDeployer.Fleet), which runs [DotnetDeployer](https://github.com/SuperJMN/DotnetDeployer) with [`deployer.yaml`](https://github.com/SuperJMN/Zafiro.GameBoy.Debug/blob/master/deployer.yaml); versions come from GitVersion. To pack and publish by hand (needs `NUGET_API_KEY`):
 
 ```bash
 dnx dotnetdeployer.tool            # add --dry-run to pack without publishing
 ```
 
-CI/CD is provided by [DotnetDeployer.Fleet](https://github.com/SuperJMN/DotnetDeployer.Fleet): a coordinator/worker that clones the repo and runs DotnetDeployer on every commit. Any worker with the .NET 10 SDK can build and publish the package.
+## Credits and license
+
+The emulator is a trimmed, vendored copy of [CoreBoy](https://github.com/davidwhitney/CoreBoy) by David Whitney, itself a C# port of [coffee-gb](https://github.com/trekawek/coffee-gb) by Tomasz Rękawek, both MIT. Only the emulation core is kept: CPU, MMU, PPU, timers, interrupts, sound, serial and cartridge mappers. [THIRD-PARTY-NOTICES.md](https://github.com/SuperJMN/Zafiro.GameBoy.Debug/blob/master/src/Zafiro.GameBoy.Debug.Emulator/THIRD-PARTY-NOTICES.md), also shipped inside the package, has the full attribution, the license texts and the list of changes. The optional legacy backend links against [SameBoy](https://github.com/LIJI32/SameBoy) by Lior Halphon, which is neither vendored nor distributed.
+
+This project is licensed under the [MIT License](https://github.com/SuperJMN/Zafiro.GameBoy.Debug/blob/master/LICENSE) © José Manuel Nieto ([@SuperJMN](https://github.com/SuperJMN)).

@@ -34,7 +34,7 @@ public static class GameBoyDebugTools
         };
 
     [McpServerTool(Name = "load_rom", ReadOnly = false, Destructive = false)]
-    [Description("Loads a Game Boy or Game Boy Color ROM into the active SameBoy debug session.")]
+    [Description("Loads a Game Boy or Game Boy Color ROM into the debug session and starts it from the post-boot state.")]
     public static object LoadRom(IGameBoyDebugSession session, string path)
     {
         if (string.IsNullOrWhiteSpace(path))
@@ -46,7 +46,7 @@ public static class GameBoyDebugTools
     }
 
     [McpServerTool(Name = "save_state", ReadOnly = false, Destructive = false)]
-    [Description("Saves the active emulator state to a SameBoy savestate file.")]
+    [Description("Saves the emulator state to a savestate file. Save between frames: the position inside a frame is not kept.")]
     public static object SaveState(IGameBoyDebugSession session, string path)
     {
         if (string.IsNullOrWhiteSpace(path))
@@ -58,7 +58,7 @@ public static class GameBoyDebugTools
     }
 
     [McpServerTool(Name = "load_state", ReadOnly = false, Destructive = true)]
-    [Description("Loads a SameBoy savestate file into the active emulator session.")]
+    [Description("Loads a savestate file written by save_state.")]
     public static object LoadState(IGameBoyDebugSession session, string path)
     {
         if (string.IsNullOrWhiteSpace(path))

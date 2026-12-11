@@ -1,6 +1,6 @@
 # RetroArch-compatible command endpoint
 
-The server can expose the loaded game's memory to a second program — typically an AI game host such as RetroSharp's `RetroSharp.AI.Mcp` — through a small subset of [RetroArch's Network Command Interface](https://docs.libretro.com/development/retroarch/network-control-interface/). One agent drives the game through this server's MCP tools while the host reads and writes a mailbox in RAM. By default time advances only when a tool runs frames; with [real-time mode](#real-time-mode) the game also runs at its real speed between tool calls.
+The server can expose the loaded game's memory to a second program — typically an AI game host such as RetroSharp's `RetroSharp.AI.Mcp` — through a small subset of [RetroArch's Network Command Interface](https://docs.libretro.com/development/retroarch/network-control-interface/). One agent drives the game through this server's MCP tools while the host reads and writes a mailbox in RAM. By default time advances only when a tool runs frames; with [real-time mode](realtime-mode.md) the game also runs at its real speed between tool calls.
 
 ## Turning it on
 
@@ -57,7 +57,7 @@ Reads and writes never land in the middle of an instruction and never overlap a 
 - While no tool is running, the game is paused and commands are answered at once against the memory the last frame left.
 - While a tool runs frames or instructions (`run_frame`, `press_buttons`, `run_input_timeline`, `observe_screen`, `observe_execution`, `trace_video_writes`, `run_until_condition`, `continue_until_break`, `step_*`, `trace_until_write*`), pending commands are served at every frame boundary (each 70224 cycles), at the next instruction boundary, from inside the run. A host's heartbeat therefore keeps reaching the game during a 600-frame run.
 
-- While [real-time mode](#real-time-mode) is on, the game runs one frame at a time in the background and commands are served between those frames and at their boundaries, as during a tool run.
+- While [real-time mode](realtime-mode.md) is on, the game runs one frame at a time in the background and commands are served between those frames and at their boundaries, as during a tool run.
 
 A host write is visible to the CPU from the next instruction it executes after the frame boundary.
 
@@ -73,20 +73,7 @@ Endpoint reads and writes are host accesses, like the `write_memory` tool:
 
 ## Real-time mode
 
-Without it, emulated time is frozen between tool calls: a companion command the host writes waits until the agent next runs frames, so a host tool that waits for the game to answer (RetroSharp's `companion_stay` gives up after 2 s) times out while the agent thinks, and the game's timing has nothing to do with wall-clock time.
-
-Real-time mode runs the emulator in the background at the Game Boy's own rate, 4194304 / 70224 ≈ 59.73 frames per second, from frame to frame through the same lock the tools take:
-
-- Turn it on at startup with `--realtime` (it waits for `load_rom` and then runs), or at any time with the `start_realtime` tool; `stop_realtime` turns it off and `get_realtime_state` reports it.
-- A tool call waits at most for the frame in progress (a few milliseconds), then runs alone: it sees a machine that does not change under it, and a tool that runs frames runs them as fast as ever. The background run resumes when the tool returns. Wall-clock time spent inside tool calls is not made up afterwards.
-- Between tool calls the machine keeps running, so two inspecting calls in a row can see different states. Stop real-time mode for step-by-step debugging.
-- The run stops by itself when a frame ends early on a breakpoint or a watchpoint, leaving the CPU there; `get_realtime_state` then reports `stopReason: "breakpoint"` or `"watchpoint"`.
-- Starting the run works like a debugger's continue: it first runs the instruction at the current PC with breakpoints and watchpoints ignored, then runs as normal, so `start_realtime` after a stop goes on until the next hit. The run resumes the same way after a tool call that moved the machine (it ran instructions or frames, or loaded a ROM or a state): if that tool stopped on a breakpoint, the background run continues past it once the tool returns. Stop real-time mode first to stay on a breakpoint.
-- `framesRun` and `elapsedSeconds` count from when the run starts emulating, so time spent waiting for `load_rom` does not lower the frame rate they give.
-
-```bash
-zafiro-gameboy-debug-mcp --command-port 55355 --realtime
-```
+Without it, emulated time is frozen between tool calls, so a command the host writes waits until the agent next runs frames, and a host tool that waits for the game's answer can time out while the agent thinks. With `--realtime` (or the `start_realtime` tool) the game runs at its real speed between tool calls and commands are served between its frames. See [real-time mode](realtime-mode.md).
 
 ## Pairing with RetroSharp's AI host
 
